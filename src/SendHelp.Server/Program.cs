@@ -40,6 +40,7 @@ builder.Services.AddSingleton<Kundencodes>();
 builder.Services.AddSingleton<Geraete>();
 builder.Services.AddSingleton<Arbeitsplaetze>();
 builder.Services.AddSingleton<Empfaengerzugaenge>();
+builder.Services.AddSingleton<Anbindungen>();
 builder.Services.AddSingleton<Zugangsloeschung>();
 builder.Services.AddSingleton<Meldungen>();
 builder.Services.AddSingleton<Kunden>();

@@ -8,7 +8,13 @@ namespace SendHelp.Server;
 /// <param name="ZuletztUm">Letzte Verbindung irgendeines Computers.</param>
 public sealed record Kunde(
     long Id, string Name, string? Ansage, bool Nachts, string? Ansprechpartner, string? Telefon, string? Notiz,
-    int Computer, int Offene, DateTime? ZuletztUm, string? Mail, string? Anschrift);
+    int Computer, int Offene, DateTime? ZuletztUm, string? Mail, string? Anschrift) {
+    /// <summary>Kennung im angebundenen Programm, etwa workDiary. Ist sie gesetzt, kommen die Stammdaten von dort.</summary>
+    public string? FremdId { get; init; }
+
+    /// <summary>Projekt im angebundenen Programm, zu dem die Zeiten gehören.</summary>
+    public string? Projekt { get; init; }
+}
 
 /// <summary>Was der Betreuer über einen Kunden einträgt.</summary>
 public sealed record Stammdaten(string? Name, string? Ansprechpartner, string? Telefon, string? Mail, string? Anschrift, string? Notiz);
@@ -52,7 +58,7 @@ public sealed partial class Kunden(Datenbank datenbank) {
                (SELECT COUNT(*) FROM arbeitsplaetze a WHERE a.kunde_id = k.id AND a.intern = 0) AS computer,
                COALESCE(o.offene, 0) AS offene,
                (SELECT MAX(zuletzt_um) FROM arbeitsplaetze a WHERE a.kunde_id = k.id AND a.intern = 0) AS zuletzt_um,
-               k.mail, k.anschrift
+               k.mail, k.anschrift, k.fremd_id, k.projekt
         FROM kunden k LEFT JOIN
             -- Einmal für alle gezählt und von den wenigen offenen Meldungen aus. CROSS JOIN legt diese Reihenfolge fest,
             -- sonst ginge SQLite je Kunde durch alle seine Meldungen.
@@ -103,6 +109,57 @@ public sealed partial class Kunden(Datenbank datenbank) {
             ("$anschrift", Leer(s.Anschrift)), ("$notiz", Leer(s.Notiz)));
         tx.Commit();
         return null;
+    }
+
+    /// <summary>
+    /// Ein angebundenes Programm führt die Stammdaten und schreibt sie hierher. Was es nicht nennt, wird geleert; die Notiz
+    /// bleibt, sie gehört SendHelp.
+    /// </summary>
+    public void VonAussenSpeichern(long id, Stammdaten s, string? fremdId, string? projekt) {
+        (fremdId, projekt) = (Leer(fremdId), Leer(projekt));
+        if (Lesen(id) is not { } bisher) {
+            throw new ApiFehler(StatusCodes.Status404NotFound, "Diesen Kunden gibt es nicht.");
+        }
+        if (fremdId?.Length > Anbindungsendpunkte.FremdIdZeichen || projekt?.Length > KundenGrenzen.Projekt) {
+            throw ApiFehler.Ungueltig("Ein Eintrag ist zu lang.");
+        }
+        using (var db = datenbank.Oeffnen()) {
+            if (fremdId is not null && db.Wert<long>("SELECT COUNT(*) FROM kunden WHERE fremd_id = $fremd AND id <> $id", ("$fremd", fremdId), ("$id", id)) > 0) {
+                throw ApiFehler.Konflikt("Diese fremdId gehört schon zu einem anderen Kunden.");
+            }
+        }
+        if (StammdatenSpeichern(id, s with { Notiz = bisher.Notiz }) is { } fehler) {
+            throw fehler.Contains("gibt es schon", StringComparison.Ordinal) ? ApiFehler.Konflikt(fehler) : ApiFehler.Ungueltig(fehler);
+        }
+        using (var db = datenbank.Oeffnen()) {
+            db.Ausfuehren("UPDATE kunden SET fremd_id = $fremd, projekt = $projekt WHERE id = $id", ("$id", id), ("$fremd", fremdId), ("$projekt", projekt));
+        }
+    }
+
+    /// <summary>Ein Kunde, den es im angebundenen Programm schon gibt. Einen Kundencode bekommt er erst in der Webübersicht.</summary>
+    /// <returns>Seine Nummer.</returns>
+    public long VonAussenAnlegen(Stammdaten s, string? fremdId, string? projekt) {
+        if (Leer(s.Name) is not { Length: <= Grenzen.Name } name) {
+            throw ApiFehler.Ungueltig("Bitte einen Namen angeben.");
+        }
+        long id;
+        using (var db = datenbank.Oeffnen()) {
+            using var tx = db.BeginTransaction();
+            if (db.Wert<long>("SELECT COUNT(*) FROM kunden WHERE name = $name", ("$name", name)) > 0) {
+                throw ApiFehler.Konflikt($"Den Kunden \"{name}\" gibt es schon.");
+            }
+            // Die beiden alten Spalten für den Code enthalten nur noch Zufall, siehe Datenbank.cs.
+            id = db.Wert<long>("INSERT INTO kunden (name, code_hash, code_gueltig_bis) VALUES ($name, lower(hex(randomblob(32))), 0) RETURNING id", ("$name", name));
+            tx.Commit();
+        }
+        try {
+            VonAussenSpeichern(id, s, fremdId, projekt);
+        } catch (ApiFehler) {
+            using var db = datenbank.Oeffnen();
+            db.Ausfuehren("DELETE FROM kunden WHERE id = $id", ("$id", id)); // Halb angelegt soll er nicht stehen bleiben.
+            throw;
+        }
+        return id;
     }
 
     /// <param name="ansage">Etwa eine Kundennummer statt des Namens, für Anruf und E-Mail. Null nimmt wieder den Namen.</param>
@@ -278,5 +335,5 @@ public sealed partial class Kunden(Datenbank datenbank) {
     private static Kunde KundeLesen(SqliteDataReader z) => new(
         z.GetInt64(0), z.Text("name"), z.TextOderNull("ansage"), z.GetInt64(3) != 0,
         z.TextOderNull("ansprechpartner"), z.TextOderNull("telefon"), z.TextOderNull("notiz"), z.GetInt32(7), z.GetInt32(8), z.ZeitOderNull("zuletzt_um"),
-        z.TextOderNull("mail"), z.TextOderNull("anschrift"));
+        z.TextOderNull("mail"), z.TextOderNull("anschrift")) { FremdId = z.TextOderNull("fremd_id"), Projekt = z.TextOderNull("projekt") };
 }

@@ -96,6 +96,7 @@ public sealed class Loeschung(Datenbank datenbank, Loeschfristen fristen, Zugrif
                 """, Vor("$platz", fristen.Arbeitsplatz));
             db.Ausfuehren("DELETE FROM codes WHERE gueltig_bis <= $jetzt", ("$jetzt", jetzt.Millisekunden()));
             db.Ausfuehren("DELETE FROM entfernt WHERE um <= $entfernt", Vor("$entfernt", EntferntMerken));
+            db.Ausfuehren("DELETE FROM zeiten_entfernt WHERE um <= $entfernt", Vor("$entfernt", Zeiten.EntferntMerken));
             var sitzungen = db.Ausfuehren("DELETE FROM sitzungen WHERE gueltig_bis <= $jetzt", ("$jetzt", jetzt.Millisekunden()));
             var zeiten = db.Ausfuehren("DELETE FROM zeiten WHERE tag <= $zeit", ("$zeit", Zeiten.Tagestext(DateOnly.FromDateTime(jetzt.AddDays(-fristen.Zeit)))));
             var termine = db.Ausfuehren("DELETE FROM termine WHERE beginn <= $termin", Vor("$termin", fristen.Termin));

@@ -71,6 +71,8 @@ public static class Endpunkte {
             meldungen.Bild(id) is { } bild ? Results.Bytes(bild.Daten, bild.Typ) : throw ApiFehler.Unbekannt());
         betreuer.MapPost("/meldungen/{id:guid}/nachrichten", (Guid id, NeueNachricht n, HttpContext http, Meldungen meldungen) =>
             meldungen.Nachfragen(id, Kennung(n), Pflicht(n.Text, "text", Grenzen.Nachricht), Betreuer(http)));
+
+        Anbindungsendpunkte.Einrichten(api);
     }
 
     private static Guid Kennung(NeueNachricht n) => n.Id == Guid.Empty ? throw ApiFehler.Ungueltig("id fehlt.") : n.Id;
@@ -111,7 +113,7 @@ public static class Endpunkte {
     /// <summary>Für wen zählt, was dieser Empfänger tut.</summary>
     private static long? Betreuer(HttpContext http) => ((Empfaenger)http.Items[EmpfaengerMerker]!).BetreuerId;
 
-    private static ApiFehler UngueltigerSchluessel() => ApiFehler.KeinZugang("Der Schlüssel ist ungültig oder gesperrt.");
+    internal static ApiFehler UngueltigerSchluessel() => ApiFehler.KeinZugang("Der Schlüssel ist ungültig oder gesperrt.");
 
     /// <summary>Aus „GetHelp/0.12.0“. Alles andere gilt als unbekannt, damit kein fremder Text in der Übersicht landet.</summary>
     internal static string? Clientversion(string kennung) {
@@ -120,7 +122,7 @@ public static class Endpunkte {
             && Version.TryParse(kennung[anfang.Length..], out var v) && v is { Build: >= 0, Revision: < 0 } ? v.ToString() : null;
     }
 
-    private static string Bearer(HttpContext http) {
+    internal static string Bearer(HttpContext http) {
         const string anfang = "Bearer ";
         var kopf = http.Request.Headers.Authorization.ToString();
         return kopf.StartsWith(anfang, StringComparison.OrdinalIgnoreCase) ? kopf[anfang.Length..].Trim() : throw UngueltigerSchluessel();

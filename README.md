@@ -99,7 +99,7 @@ sofort. Nach zehn Fehlversuchen ist die Adresse für 15 Minuten gesperrt.
 | Textbausteine | Antworten an Kunden und Lösungen für die Notiz, in der Meldung mit einem Klick einzufügen; zu erreichen über Verwaltung und Meldung |
 | Servicezeiten | Tage, Uhrzeiten, Feiertage nach Bundesland, Urlaub, Hinweis für Kunden; zu erreichen über Verwaltung |
 | Zugriffe | Adressen, die den Dienst aufgerufen haben, mit Zugang, falschen Anmeldungen und einzelnen Anfragen; zu erreichen über Verwaltung |
-| Verwaltung | Empfänger, Betreuer, Testanruf, Testmail, Stand der Sicherung |
+| Verwaltung | Empfänger, Anbindungen, Betreuer, Testanruf, Testmail, Stand der Sicherung |
 
 - Löschen und das Einrichten eines Empfängers verlangen einen frischen Einmalcode. Der von der Anmeldung gilt nicht noch einmal.
 - Angaben zu Computern stammen aus der letzten Meldung mit Diagnose und verschwinden mit ihr.
@@ -143,6 +143,52 @@ sofort. Nach zehn Fehlversuchen ist die Adresse für 15 Minuten gesperrt.
 - Textbausteine gehören zu keinem Kunden und bleiben, wenn einer gelöscht wird. Kundennamen und Kennwörter gehören nicht hinein.
 - Der Browser führt nur Skripte von diesem Server aus, fremde sperrt die Richtlinie (CSP). Außer Live-Ansicht, Ton, Strg+K, dem
   Einfügen von Textbausteinen und den Diagrammen geht alles auch ohne Skript. Unter jedem Diagramm stehen die Zahlen als Tabelle.
+
+## Anbindung an andere Programme
+
+Fremde Programme wie das Plugin in [workDiary](https://github.com/Daniel-Jorg-Schuppelius/workDiary) holen selbst ab. Der Dienst baut
+nie eine Verbindung nach außen auf. Jede Anbindung bekommt in der Verwaltung unter „Anbindungen“ einen eigenen Schlüssel, der sich
+sperren und löschen lässt. Er gilt nur unter `/api/v1/anbindung` und kommt wie bei den anderen Zugängen als `Authorization: Bearer …`.
+
+| Aufruf | Zweck |
+|---|---|
+| `GET /betreuer` | Nummer, Name und E-Mail-Adresse jedes Betreuers, zum Zuordnen der Benutzer |
+| `GET /kunden` | Alle Kunden mit Stammdaten, `fremdId` und `projekt` |
+| `POST /kunden` | Kunden anlegen, den es im anderen Programm schon gibt. Einen Kundencode bekommt er in der Webübersicht |
+| `PUT /kunden/{id}` | Stammdaten, `fremdId` und `projekt` setzen. Was fehlt, wird geleert; nur die Notiz bleibt |
+| `GET /zeiten?seit={stand}` | Alle Zeiten, die sich seit dem Stand geändert haben, höchstens 500 je Antwort |
+| `POST /zeiten/uebernommen` | `{"kennungen": ["…"]}`: Diese Zeiten hat das andere Programm. In der Liste steht dann „Übernommen“ |
+| `GET /meldungen?seit={stand}` | Verweise auf Meldungen: Kunde, Eingang, Dringlichkeit, Stand und Adresse in der Webübersicht |
+
+Antwort auf `GET /zeiten`, die zweite Zeit wurde gelöscht:
+
+```json
+{
+  "stand": 3,
+  "weitere": false,
+  "zeiten": [
+    { "kennung": "0ffe6bc4a1f143e6", "stand": 1, "geloescht": false, "kundeId": 1, "kunde": "Muster GmbH", "kundeFremdId": "wd-17",
+      "projekt": "P-0042", "betreuerId": 1, "betreuer": "Daniel", "betreuerMail": "daniel@example.org", "tag": "2027-01-07",
+      "beginn": "08:00", "minuten": 30, "wofuer": "Drucker", "meldungId": "4a47f401-f3ed-4c18-9ab7-7eb4823a912a",
+      "abgerechnetUm": null, "uebernommenUm": null },
+    { "kennung": "26d5741ac8d566c6", "stand": 3, "geloescht": true }
+  ]
+}
+```
+
+Bei gelöschten Einträgen stehen die übrigen Felder mit `null` da. Zeiten sind in UTC (`2027-01-11T09:00:00Z`), `tag` und `beginn`
+gelten beim Betreuer. Dringlichkeit und Status stehen wie in der übrigen Schnittstelle klein geschrieben, etwa `stoert` und `angekommen`.
+
+- **Abholen:** Der erste Abruf nennt keinen Stand und bekommt alles. Jede Antwort trägt `stand`; der nächste Abruf gibt ihn als `seit`
+  zurück. Bei `"weitere": true` gleich noch einmal fragen. Zeiten und Meldungen zählen ihren Stand getrennt.
+- **Zeiten:** `kennung` bleibt für immer dieselbe. Eine geänderte Zeit kommt mit neuem `stand` wieder, eine gelöschte ein Jahr lang
+  mit `"geloescht": true` und sonst leer. „Übernommen“ sperrt nichts, anders als „abgerechnet“. Zeiten, die mit ihrem Kunden oder
+  nach drei Jahren verschwinden, kommen nicht als gelöscht: Was abgerechnet ist, soll im anderen Programm bleiben.
+- **Kunden:** Ist `fremdId` gesetzt, führt das andere Programm die Stammdaten. Die Kundenakte zeigt das an. Änderungen dort
+  überschreibt der nächste Abgleich.
+- **Meldungen:** Text, Notiz, Diagnose, Gespräch und Bild gibt es über diese Schnittstelle nicht, denn außerhalb gelten die
+  Löschfristen nicht. Gelöschte Meldungen kommen 30 Tage lang als gelöscht. In `adresse` steht die Einstellung `Adresse` davor.
+- **Termine** kommen noch nicht vor.
 
 ## Einstellungen des Dienstes
 

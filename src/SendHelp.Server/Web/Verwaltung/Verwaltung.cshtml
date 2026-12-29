@@ -70,6 +70,34 @@
         <p class="leise">Ein Empfänger kann dauerhaft alle Meldungen lesen. Deshalb fragt die Seite nach dem Einmalcode aus deiner Authenticator-App.</p>
     </section>
     <section class="karte">
+        <h2>Anbindungen</h2>
+        @if (Model.Anbindungen.Count == 0) {
+            <p class="leer">Noch kein anderes Programm angebunden.</p>
+        }
+        <ul class="zeilen">
+            @foreach (var a in Model.Anbindungen) {
+                <li class="@(a.Gesperrt ? "gesperrt" : null)">
+                    <div><b>@a.Name</b> @if (a.Gesperrt) {<span class="marke">Gesperrt</span>}
+                        <small>@(a.ZuletztUm is { } um ? $"Zuletzt abgeholt {Ansicht.Zeit(um)}" : "Hat noch nie abgeholt")</small></div>
+                    <div class="knoepfe">
+                        <form method="post" asp-page-handler="AnbindungSperren">
+                            <input type="hidden" name="id" value="@a.Id">
+                            <button name="sperren" value="@(a.Gesperrt ? "false" : "true")">@(a.Gesperrt ? "Freigeben" : "Sperren")</button>
+                        </form>
+                        <a class="knopf gefahr" href="/loeschen/anbindung/@a.Id">Löschen</a>
+                    </div>
+                </li>
+            }
+        </ul>
+        <h3>Programm anbinden</h3>
+        <form method="post" asp-page-handler="Anbindung" class="reihe">
+            <label class="breit">Name <input name="name" maxlength="@Grenzen.Name" placeholder="workDiary" required></label>
+            <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
+            <button>Anbinden</button>
+        </form>
+        <p class="leise">Ein angebundenes Programm holt Zeiten, Kunden, Betreuer und Verweise auf Meldungen ab und schreibt Stammdaten der Kunden zurück. Meldungstext, Notiz, Diagnose und Bild bekommt es nie.</p>
+    </section>
+    <section class="karte">
         <h2>Betreuer</h2>
         <ul class="zeilen">
             @foreach (var b in Model.Betreuer) {
