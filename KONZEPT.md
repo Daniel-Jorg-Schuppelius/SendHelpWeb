@@ -97,7 +97,7 @@ Unterwegs lassen sich die Details im Browser des Handys über die Webübersicht 
 
 | Wird gesendet | Wird nicht gesendet |
 |---|---|
-| AnyDesk-ID und Alias aller Clients auf dem PC | AnyDesk-Kennwörter und deren Hashwerte |
+| AnyDesk-ID und Alias aller Clients auf dem PC, TeamViewer-ID | Kennwörter beider Programme und deren Hashwerte |
 | Rechnername, Windows-Benutzername, Domäne | Passwörter, Zwischenablage |
 | Hersteller, Modell, Seriennummer, BIOS, Prozessor, Grafik | |
 | Windows-Version, letzter und ausstehender Neustart, Virenschutz | Dateinamen, Dokumente |
@@ -106,7 +106,7 @@ Unterwegs lassen sich die Details im Browser des Handys über die Webübersicht 
 | Fehler der letzten 24 Stunden: Quelle, Nummer, Zeit, Anzahl | Text der Ereignisse, weil er Pfade und Namen enthalten kann |
 | Drucker: Name und Status | Namen von Druckaufträgen |
 
-**AnyDesk:** Auf einem PC können ein normaler und ein angepasster Client mit verschiedenen IDs laufen.
+**Fernwartung:** Auf einem PC können ein normaler und ein angepasster Client mit verschiedenen IDs laufen.
 Alle werden genannt. Die ID allein erlaubt keinen Zugriff, die Verbindung muss wie bisher bestätigt
 werden oder ein Kennwort haben.
 
@@ -191,7 +191,7 @@ Beispiel für eine Meldung:
   "mail": "anna@example.org",
   "diagnose": {
     "gruppen": [
-      { "schluessel": "fernwartung", "titel": "Fernwartung (AnyDesk)",
+      { "schluessel": "fernwartung", "titel": "Fernwartung",
         "werte": [ { "name": "AnyDesk", "wert": "123 456 789" } ] }
     ]
   }
@@ -227,7 +227,7 @@ Antwort auf Meldung und Statusabfrage:
 | `GET /betreuer/meldungen/{id}/bild` | Bildschirmfoto |
 
 Der Empfänger hat einen eigenen, sperrbaren Schlüssel. Er erhält nur, was für den
-Rückruf nötig ist: Kunde, Dringlichkeit, Zeiten, Meldungstext, Telefonnummer, E-Mail-Adresse, Abgleichnummer, Status und die AnyDesk-IDs. Die übrige Diagnose und der Screenshot öffnen sich in der Webübersicht nach Anmeldung. Dort stehen
+Rückruf nötig ist: Kunde, Dringlichkeit, Zeiten, Meldungstext, Telefonnummer, E-Mail-Adresse, Abgleichnummer, Status und die IDs von AnyDesk und TeamViewer. Die übrige Diagnose und der Screenshot öffnen sich in der Webübersicht nach Anmeldung. Dort stehen
 auch der Verlauf je Kunde, die Kundenakte mit Anschrift, Ansprechpartnern, Notizen und Computern, die erfassten Zeiten und die Verwaltung.
 
 Der Dienst startet für jeden Anruf baresip und steuert es über dessen Standardeingabe. Der Tastendruck

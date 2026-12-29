@@ -20,12 +20,12 @@ public static partial class Fernwartung {
         }
     }
 
-    public static IReadOnlyList<AnyDeskZiel> Ziele(Diagnose? diagnose) => [.. (diagnose?.Gruppen ?? [])
+    public static IReadOnlyList<Fernziel> Ziele(Diagnose? diagnose) => [.. (diagnose?.Gruppen ?? [])
         .Where(g => g.Schluessel == DiagnoseSchluessel.Fernwartung)
         .SelectMany(g => g.Werte)
         .Select(w => (w.Name, Treffer: IdMitHinweis().Match(w.Wert)))
         .Where(w => w.Treffer.Success)
-        .Select(w => new AnyDeskZiel(w.Name, w.Treffer.Groups["id"].Value.Replace(" ", "", StringComparison.Ordinal),
+        .Select(w => new Fernziel(w.Name, w.Treffer.Groups["id"].Value.Replace(" ", "", StringComparison.Ordinal),
             w.Treffer.Groups["hinweis"] is { Success: true, Value: var h } ? h : null))
         .Take(5)];
 }

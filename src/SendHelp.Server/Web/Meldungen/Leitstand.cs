@@ -4,9 +4,9 @@ namespace SendHelp.Server.Web;
 
 /// <summary>Eine Meldung mit allem, was in der Mitte und rechts im Leitstand steht.</summary>
 /// <param name="Computer">Letzte bekannte Angaben zu dem Computer, auch aus anderen Meldungen.</param>
-/// <param name="AnyDesk">Aus der Meldung, sonst vom letzten Mal.</param>
+/// <param name="Zugaenge">Aus der Meldung, sonst vom letzten Mal.</param>
 public sealed record Einzelansicht(
-    MeldungEinzelheiten Einzelheiten, Kunde Kunde, Computer? Computer, IReadOnlyList<AnyDeskZiel> AnyDesk, IReadOnlyList<Laufwerk> Laufwerke,
+    MeldungEinzelheiten Einzelheiten, Kunde Kunde, Computer? Computer, IReadOnlyList<Fernziel> Zugaenge, IReadOnlyList<Laufwerk> Laufwerke,
     IReadOnlyList<Listenzeile> Fruehere, IReadOnlyList<Zeiteintrag> Zeiten, Uhrstand? Uhr) {
     /// <summary>Offene Termine des Kunden, auch ohne Bezug zu dieser Meldung.</summary>
     public IReadOnlyList<Termin> Termine { get; init; } = [];
@@ -90,7 +90,7 @@ public sealed class Leitstand(Meldungen meldungen, Kunden kunden, Zeiten zeiten,
         var computer = kunden.Computer(e.KundeId).Find(c => c.Id == e.PlatzId);
         var laufwerke = Kunden.Laufwerke(e.Diagnose);
         var eigene = bausteine.Liste();
-        return new Einzelansicht(e, kunde, computer, e.Meldung.AnyDesk.Count > 0 ? e.Meldung.AnyDesk : computer?.AnyDesk ?? [],
+        return new Einzelansicht(e, kunde, computer, e.Meldung.Zugaenge() is { Count: > 0 } zugaenge ? zugaenge : computer?.Zugaenge ?? [],
             laufwerke.Count > 0 ? laufwerke : computer?.Laufwerke ?? [], meldungen.VomSelbenComputer(e, 6), zeiten.ZurMeldung(id), uhren.Stand(id)) {
             Termine = termine.ZumKunden(e.KundeId, jeReihe: true),
             Gespraech = meldungen.Gespraech(id),

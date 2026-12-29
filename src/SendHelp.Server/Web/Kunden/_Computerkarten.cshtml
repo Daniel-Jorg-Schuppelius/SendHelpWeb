@@ -17,7 +17,7 @@
                 <span class="kachel">@Symbol.Zeichnen("computer", "size-5")</span>
                 <div><b>@c.Rechner</b><small>@string.Join(", ", pc.Select(c => c.Benutzer))@(c.Windows is null ? "" : $", {c.Windows.Replace("Microsoft ", "")}")</small></div>
                 <div class="knoepfe">
-                    @foreach (var ziel in c.AnyDesk.Where(a => a.Adresse() is not null)) {
+                    @foreach (var ziel in c.Zugaenge.Where(a => a.Adresse() is not null)) {
                         <a class="knopf" href="@ziel.Adresse()" title="@ziel.LesbareId() @ziel.Hinweis">@Symbol.Zeichnen("fern")@ziel.Name</a>
                     }
                 </div>

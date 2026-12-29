@@ -3,7 +3,7 @@
   <PropertyGroup>
     <RootNamespace>SendHelp.Server</RootNamespace>
     <AssemblyName>sendhelp-server</AssemblyName>
-    <Version>0.15.1</Version>
+    <Version>0.16.0</Version>
   </PropertyGroup>
 
   <ItemGroup>

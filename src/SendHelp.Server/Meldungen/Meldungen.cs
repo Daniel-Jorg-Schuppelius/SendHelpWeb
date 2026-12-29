@@ -392,14 +392,17 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
         db.Zeilen(BetreuerSpalten + " WHERE m.id = $id", BetreuerMeldungLesen, ("$id", id.ToString())).FirstOrDefault()
         ?? throw ApiFehler.Unbekannt();
 
-    private static BetreuerMeldung BetreuerMeldungLesen(SqliteDataReader z) => new(
-        Guid.Parse(z.Text("id")), z.Text("kunde"), Enum.Parse<Dringlichkeit>(z.Text("dringlichkeit")), z.Text("text"),
-        z.TextOderNull("rueckruf"), z.Text("abgleichnummer"), z.Zeit("geschrieben_um"), z.Zeit("eingegangen_um"),
-        z.GetInt64(z.GetOrdinal("hat_screenshot")) != 0, Enum.Parse<MeldungsStatus>(z.Text("status")), z.Zeit("status_um"),
-        WegLesen(z), z.ZeitOderNull("rueckruf_um"), z.TextOderNull("hinweis"),
-        Fernwartung.Ziele(Fernwartung.DiagnoseLesen(z.TextOderNull("diagnose")))) {
-        Antwort = z.TextOderNull("antwort"), AntwortUm = z.ZeitOderNull("antwort_um"), Rechner = z.GetInt64(z.GetOrdinal("intern")) != 0 ? null : z.Text("rechner"), Mail = z.TextOderNull("mail"),
-    };
+    private static BetreuerMeldung BetreuerMeldungLesen(SqliteDataReader z) {
+        var ziele = Fernwartung.Ziele(Fernwartung.DiagnoseLesen(z.TextOderNull("diagnose"))).ToLookup(f => f.IstTeamViewer());
+        return new(
+            Guid.Parse(z.Text("id")), z.Text("kunde"), Enum.Parse<Dringlichkeit>(z.Text("dringlichkeit")), z.Text("text"),
+            z.TextOderNull("rueckruf"), z.Text("abgleichnummer"), z.Zeit("geschrieben_um"), z.Zeit("eingegangen_um"),
+            z.GetInt64(z.GetOrdinal("hat_screenshot")) != 0, Enum.Parse<MeldungsStatus>(z.Text("status")), z.Zeit("status_um"),
+            WegLesen(z), z.ZeitOderNull("rueckruf_um"), z.TextOderNull("hinweis"),
+            [.. ziele[false]]) {
+            TeamViewer = [.. ziele[true]], Antwort = z.TextOderNull("antwort"), AntwortUm = z.ZeitOderNull("antwort_um"), Rechner = z.GetInt64(z.GetOrdinal("intern")) != 0 ? null : z.Text("rechner"), Mail = z.TextOderNull("mail"),
+        };
+    }
 
     private static Listenzeile ListenzeileLesen(SqliteDataReader z) => new(
         BetreuerMeldungLesen(z), z.GetInt64(z.GetOrdinal("kunde_id")), z.TextOderNull("kunde_telefon"), z.Text("rechner"), z.Text("benutzer"),

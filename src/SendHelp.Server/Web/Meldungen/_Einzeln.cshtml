@@ -11,7 +11,7 @@
     var auffaellig = Model.Computer?.Auffaellig.Where(h => !h.StartsWith("Laufwerk ", StringComparison.Ordinal)) ?? [];
     var nummern = new[] { (Wer: "Aus der Meldung", Nummer: m.Rueckruf), (Wer: k.Ansprechpartner ?? "Aus der Kundenakte", Nummer: k.Telefon) }
         .Select(n => (n.Wer, n.Nummer, Link: Ansicht.Telefonlink(n.Nummer))).Where(n => n.Link is not null).DistinctBy(n => n.Link).ToList();
-    var ziele = Model.AnyDesk.Where(z => z.Adresse() is not null).ToList();
+    var ziele = Model.Zugaenge.Where(z => z.Adresse() is not null).ToList();
     // Blau ist nur der nächste sinnvolle Schritt.
     var neu = offen && m.Status == MeldungsStatus.Angekommen;
     var gelaufen = offen && Model.Uhr is { Minuten: > 0 } uhr ? uhr.Minuten : (int?)null;
@@ -62,9 +62,9 @@
                     <a class="knopf" href="@mailLink" title="@m.Mail" data-extern>@Symbol.Zeichnen("mail")E-Mail</a>
                 }
                 @if (ziele.Count == 1) {
-                    <a class="knopf" href="@ziele[0].Adresse()" title="@ziele[0].LesbareId()" data-extern>@Symbol.Zeichnen("fern")AnyDesk</a>
+                    <a class="knopf" href="@ziele[0].Adresse()" title="@ziele[0].LesbareId()" data-extern>@Symbol.Zeichnen("fern")@ziele[0].Programm()</a>
                 } else if (ziele.Count > 1) {
-                    <details class="menue"><summary class="knopf">@Symbol.Zeichnen("fern")AnyDesk</summary>
+                    <details class="menue"><summary class="knopf">@Symbol.Zeichnen("fern")Fernwartung</summary>
                         <div class="flaeche">@foreach (var z in ziele) {<a href="@z.Adresse()" data-extern><b>@z.LesbareId()</b><small>@z.Name</small></a>}</div></details>
                 }
                 @if (offen) {
@@ -157,15 +157,15 @@
                         <dl class="angaben">
                             <dt>Name</dt><dd><b>@e.Rechner</b></dd>
                             <dt>Benutzer</dt><dd>@e.Benutzer</dd>
-                            @foreach (var z in Model.AnyDesk) {
-                                <dt>AnyDesk</dt><dd>@z.LesbareId()@if (Model.AnyDesk.Count > 1) {<small>@z.Name</small>}@if (z.Hinweis is not null) {<small class="warnung">@z.Hinweis</small>}</dd>
+                            @foreach (var z in Model.Zugaenge) {
+                                <dt>@z.Programm()</dt><dd>@z.LesbareId()@if (z.Name != z.Programm()) {<small>@z.Name</small>}@if (z.Hinweis is not null) {<small class="warnung">@z.Hinweis</small>}</dd>
                             }
                         </dl>
                         <partial name="_Laufwerke" model="Model.Laufwerke" />
                         @if (e.Diagnose is null) {<p class="leise">@(Model.Computer?.Stand is { } alt ? $"Zu dieser Meldung kamen keine Systemangaben mit. Laufwerke und Hinweise sind vom {Ansicht.Zeit(alt)}." : "Zu diesem Computer gibt es noch keine Systemangaben.")</p>}
                     </section>
                     @* Die Nummern stehen schon oben, lesbar in Dreiergruppen. *@
-                    @foreach (var gruppe in (e.Diagnose?.Gruppen ?? []).Where(g => Model.AnyDesk.Count == 0 || g.Schluessel != SendHelp.Server.Vertrag.DiagnoseSchluessel.Fernwartung)) {
+                    @foreach (var gruppe in (e.Diagnose?.Gruppen ?? []).Where(g => Model.Zugaenge.Count == 0 || g.Schluessel != SendHelp.Server.Vertrag.DiagnoseSchluessel.Fernwartung)) {
                         <section class="karte">
                             <h2>@gruppe.Titel</h2>
                             <dl class="angaben">
@@ -233,7 +233,7 @@
             <h2>Auf einen Blick</h2>
             <dl class="angaben">
                 <dt>Rückruf</dt><dd>@(m.Rueckruf ?? k.Telefon ?? "Keine Nummer")</dd>
-                @foreach (var z in Model.AnyDesk.Take(2)) {<dt>AnyDesk</dt><dd>@z.LesbareId()@if (z.Hinweis is not null) {<small class="warnung">@z.Hinweis</small>}</dd>}
+                @foreach (var z in Model.Zugaenge.Take(3)) {<dt>@z.Programm()</dt><dd>@z.LesbareId()@if (z.Hinweis is not null) {<small class="warnung">@z.Hinweis</small>}</dd>}
                 @if (Model.Computer?.Windows is { } windows) {<dt>Windows</dt><dd>@windows.Replace("Microsoft Windows ", "")</dd>}
                 @if (laufzeit is not null) {<dt>Laufzeit</dt><dd>@laufzeit</dd>}
             </dl>

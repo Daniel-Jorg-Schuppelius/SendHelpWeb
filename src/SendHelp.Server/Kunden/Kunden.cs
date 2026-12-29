@@ -28,7 +28,7 @@ public sealed record Laufwerk(string Name, int Frei) {
 /// <param name="Auffaellig">Was einen Blick wert ist, etwa eine fast volle Platte.</param>
 public sealed record Computer(
     long Id, string Rechner, string Benutzer, DateTime AngelegtUm, DateTime ZuletztUm, bool Gesperrt,
-    DateTime? Stand, string? Windows, IReadOnlyList<string> Auffaellig, IReadOnlyList<Laufwerk> Laufwerke, IReadOnlyList<AnyDeskZiel> AnyDesk, long? GeraetId, Version? Version);
+    DateTime? Stand, string? Windows, IReadOnlyList<string> Auffaellig, IReadOnlyList<Laufwerk> Laufwerke, IReadOnlyList<Fernziel> Zugaenge, long? GeraetId, Version? Version);
 
 /// <summary>Ein PC in der Übersicht über alle Kunden, mit allen seinen Benutzern in einer Zeile.</summary>
 /// <param name="Version">Die höchste seiner Benutzer: Wer seit dem Update nicht da war, meldet noch die alte.</param>

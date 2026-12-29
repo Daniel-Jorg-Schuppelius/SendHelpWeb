@@ -35,7 +35,7 @@
                         <td data-name="Laufwerke" class="platten">@if (c.Daten.Laufwerke.Count > 0) {<partial name="_Laufwerke" model="c.Daten.Laufwerke" />} else {<span class="leise">Keine Angaben</span>}</td>
                         <td data-name="Windows" class="fest">@(c.Daten.Windows ?? "–")@if (c.Daten.Stand is { } stand) {<small>Stand @Ansicht.Zeit(stand)</small>}</td>
                         <td data-name="Zuletzt verbunden">@Ansicht.Zeit(c.ZuletztUm)<small>GetHelp @(c.Version?.ToString() ?? "bis 0.11")</small></td>
-                        <td class="knopfzelle">@foreach (var ziel in c.Daten.AnyDesk.Where(a => a.Adresse() is not null)) {<a class="knopf" href="@ziel.Adresse()" title="@ziel.LesbareId() @ziel.Hinweis">@ziel.Name</a>}</td>
+                        <td class="knopfzelle">@foreach (var ziel in c.Daten.Zugaenge.Where(a => a.Adresse() is not null)) {<a class="knopf" href="@ziel.Adresse()" title="@ziel.LesbareId() @ziel.Hinweis">@ziel.Name</a>}</td>
                     </tr>
                 }
             </tbody>

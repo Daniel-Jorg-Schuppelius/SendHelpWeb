@@ -48,7 +48,7 @@ npm --prefix stil run bauen
 
 ## Release
 
-Ein Tag wie `v0.15.1` testet und baut auf GitHub und legt einen Entwurf für das Release an, mit
+Ein Tag wie `v0.16.0` testet und baut auf GitHub und legt einen Entwurf für das Release an, mit
 `sendhelp-server-<Version>-linux-x64.tar.gz`. Das Tag bestimmt die Version. Schlägt ein Test fehl, entsteht kein Entwurf.
 Unter Actions lässt sich der Ablauf auch von Hand starten, dann entsteht kein Release. Auf dem eigenen PC baut es `./bauen.ps1` nach `ausgabe`.
 
@@ -131,7 +131,7 @@ sofort. Nach zehn Fehlversuchen ist die Adresse für 15 Minuten gesperrt.
   `betrieb/sendhelp-tresor` setzt ihn nach jeder geprüften Sicherung.
 - Neue Meldungen erscheinen ohne Neuladen und mit Ton. Dafür liegt immer eine Anfrage an `/live` bis zu 25 Sekunden beim
   Dienst. Den Ton erlaubt der Browser erst nach dem ersten Klick auf der Seite.
-- Es läuft höchstens eine Uhr. „Anrufen“ und „AnyDesk“ in der Meldung starten sie, „Erledigt“ trägt ihre Minuten ein, auch
+- Es läuft höchstens eine Uhr. „Anrufen“ und die Fernwartung in der Meldung starten sie, „Erledigt“ trägt ihre Minuten ein, auch
   vom Empfänger aus. „Nur speichern“ lässt sie weiterlaufen, außer die Minuten wurden von Hand geändert.
 - Selbst notierte Meldungen lösen keinen Anruf aus, der Kunde sieht sie nicht, und sie zählen nicht zur Reaktionszeit.
 - Unter „Einfügen“ über der Notiz stehen auch Notizen erledigter Meldungen mit ähnlichem Problem, von allen Kunden. Verglichen werden

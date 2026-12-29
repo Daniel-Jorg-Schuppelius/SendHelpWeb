@@ -149,7 +149,7 @@ public sealed partial class WebTests : Webtest {
     public async Task FremderTextBleibtTextUndNurGueltigeIdsWerdenZumLink() {
         var (_, id) = await Meldung("<script>alert(1)</script>", """
             {"gruppen":[null,{"schluessel":"fernwartung","titel":"<b>x</b>","werte":[
-              {"name":"AnyDesk","wert":"1 234 567 890"},{"name":"Zwei","wert":"987 654 321 (Dienst läuft nicht)"},
+              {"name":"AnyDesk","wert":"1 234 567 890"},{"name":"Zwei","wert":"987 654 321 (Dienst läuft nicht)"},{"name":"TeamViewer","wert":"246 813 579"},
               {"name":"Falsch","wert":"123 456 789\" onclick=\"x"},{"name":"<i>","wert":null}]},{"titel":"leer"}]}
             """);
         await Angemeldet();
@@ -166,12 +166,12 @@ public sealed partial class WebTests : Webtest {
             Assert.Contains("Muster &amp; Söhne", seite, StringComparison.Ordinal);
         }
         var meldung = await _browser.GetStringAsync($"/meldung/{id}");
-        Assert.Equal(["anydesk:1234567890", "anydesk:987654321"], AnyDeskLinks().Matches(meldung).Select(t => t.Groups[1].Value));
+        Assert.Equal(["anydesk:1234567890", "anydesk:987654321", "teamviewer10://control?device=246813579"], Fernlinks().Matches(meldung).Select(t => t.Groups[1].Value));
         Assert.Contains("Dienst läuft nicht", meldung, StringComparison.Ordinal);
     }
 
-    [GeneratedRegex("href=\"(anydesk:[^\"]*)\"")]
-    private static partial Regex AnyDeskLinks();
+    [GeneratedRegex("href=\"((?:anydesk|teamviewer10):[^\"]*)\"")]
+    private static partial Regex Fernlinks();
 
     [Theory]
     [InlineData("{\"gruppen\":5}")]

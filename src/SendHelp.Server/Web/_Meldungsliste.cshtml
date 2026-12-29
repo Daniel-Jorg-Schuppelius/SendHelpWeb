@@ -32,8 +32,8 @@
                         }
                         @if (telefon.Link is not null) {<a class="knopf nur-symbol" href="@telefon.Link" title="Anrufen: @telefon.Nummer" aria-label="@m.Kunde anrufen">@Symbol.Zeichnen("telefon")</a>}
                         @if (Mailadresse.Link(m.Mail, m.Abgleichnummer) is { } mail) {<a class="knopf nur-symbol" href="@mail" title="E-Mail an @m.Mail" aria-label="E-Mail an @m.Kunde">@Symbol.Zeichnen("mail")</a>}
-                        @foreach (var ziel in m.AnyDesk.Where(a => a.Adresse() is not null).Take(1)) {
-                            <a class="knopf nur-symbol" href="@ziel.Adresse()" title="@ziel.Name @ziel.LesbareId() @ziel.Hinweis" aria-label="AnyDesk zu @z.Rechner">@Symbol.Zeichnen("fern")</a>
+                        @foreach (var ziel in m.Zugaenge().Where(a => a.Adresse() is not null).Take(1)) {
+                            <a class="knopf nur-symbol" href="@ziel.Adresse()" title="@ziel.Name @ziel.LesbareId() @ziel.Hinweis" aria-label="@ziel.Programm() zu @z.Rechner">@Symbol.Zeichnen("fern")</a>
                         }
                     }
                 </div>
