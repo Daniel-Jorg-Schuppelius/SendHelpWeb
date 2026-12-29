@@ -1,6 +1,11 @@
 namespace SendHelp.Server;
 
-public sealed record EmpfaengerZeile(long Id, string Name, DateTime? ZuletztUm, bool Gesperrt);
+/// <param name="Betreuer">Name dessen, für den zählt, was an diesem Empfänger geschieht.</param>
+public sealed record EmpfaengerZeile(long Id, string Name, DateTime? ZuletztUm, bool Gesperrt, long? BetreuerId = null, string? Betreuer = null);
+
+/// <summary>Ein Empfänger, der sich gerade mit gültigem Schlüssel gemeldet hat.</summary>
+/// <param name="BetreuerId">Null, solange er keinem Betreuer zugeordnet ist.</param>
+public sealed record Empfaenger(long Id, long? BetreuerId);
 
 /// <summary>Die Empfänger am PC des Betreuers. Jeder liest mit seinem Schlüssel alle Meldungen mit.</summary>
 public sealed class Empfaengerzugaenge(Datenbank datenbank, TimeProvider uhr) {
@@ -8,21 +13,29 @@ public sealed class Empfaengerzugaenge(Datenbank datenbank, TimeProvider uhr) {
 
     public List<EmpfaengerZeile> Liste() {
         using var db = datenbank.Oeffnen();
-        return db.Zeilen("SELECT id, name, zuletzt_um, gesperrt FROM empfaenger ORDER BY name",
-            z => new EmpfaengerZeile(z.GetInt64(0), z.GetString(1), z.ZeitOderNull("zuletzt_um"), z.GetInt64(3) != 0));
+        return db.Zeilen("SELECT e.id, e.name, e.zuletzt_um, e.gesperrt, e.betreuer_id, b.name AS betreuer FROM empfaenger e LEFT JOIN betreuer b ON b.id = e.betreuer_id ORDER BY e.name",
+            z => new EmpfaengerZeile(z.GetInt64(0), z.GetString(1), z.ZeitOderNull("zuletzt_um"), z.GetInt64(3) != 0, z.IsDBNull(4) ? null : z.GetInt64(4), z.TextOderNull("betreuer")));
     }
 
-    public string Anlegen(string name) {
+    /// <param name="betreuer">Für wen zählt, was am Empfänger geschieht. Null, wenn das noch offen ist.</param>
+    public string Anlegen(string name, long? betreuer = null) {
         using var db = datenbank.Oeffnen();
         using var tx = db.BeginTransaction();
         if (db.Wert<long>("SELECT COUNT(*) FROM empfaenger WHERE name = $name", ("$name", name)) > 0) {
             throw ApiFehler.Konflikt($"Den Empfänger \"{name}\" gibt es schon.");
         }
         var schluessel = Schluessel.Neu();
-        db.Ausfuehren("INSERT INTO empfaenger (name, schluessel_hash) VALUES ($name, $hash)",
-            ("$name", name), ("$hash", Schluessel.Hash(schluessel)));
+        db.Ausfuehren("INSERT INTO empfaenger (name, schluessel_hash, betreuer_id) VALUES ($name, $hash, $wer)",
+            ("$name", name), ("$hash", Schluessel.Hash(schluessel)), ("$wer", betreuer));
         tx.Commit();
         return schluessel;
+    }
+
+    /// <returns>Falsch, wenn es den Empfänger oder den Betreuer nicht gibt.</returns>
+    public bool Zuordnen(long id, long? betreuer) {
+        using var db = datenbank.Oeffnen();
+        return db.Ausfuehren("UPDATE empfaenger SET betreuer_id = $wer WHERE id = $id AND ($wer IS NULL OR EXISTS (SELECT 1 FROM betreuer WHERE id = $wer))",
+            ("$id", id), ("$wer", betreuer)) == 1;
     }
 
     public bool Sperren(string name, bool gesperrt = true) {
@@ -36,9 +49,11 @@ public sealed class Empfaengerzugaenge(Datenbank datenbank, TimeProvider uhr) {
     }
 
     /// <summary>Prüft den Schlüssel und merkt sich den Zeitpunkt als Lebenszeichen.</summary>
-    public bool MeldetSich(string schluessel) {
+    /// <returns>Null bei falschem oder gesperrtem Schlüssel.</returns>
+    public Empfaenger? MeldetSich(string schluessel) {
         using var db = datenbank.Oeffnen();
-        return db.Ausfuehren("UPDATE empfaenger SET zuletzt_um = $jetzt WHERE schluessel_hash = $hash AND gesperrt = 0",
-            ("$jetzt", Jetzt.Millisekunden()), ("$hash", Schluessel.Hash(schluessel))) == 1;
+        return db.Zeilen("UPDATE empfaenger SET zuletzt_um = $jetzt WHERE schluessel_hash = $hash AND gesperrt = 0 RETURNING id, betreuer_id",
+            z => new Empfaenger(z.GetInt64(0), z.IsDBNull(1) ? null : z.GetInt64(1)),
+            ("$jetzt", Jetzt.Millisekunden()), ("$hash", Schluessel.Hash(schluessel))).FirstOrDefault();
     }
 }

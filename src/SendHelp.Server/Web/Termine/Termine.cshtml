@@ -18,17 +18,27 @@
 </div>
 <div class="woche">
     @foreach (var tag in Model.Tage) {
-        <section class="@(tag.Tag == Ansicht.Heute ? "heute" : tag.Termine.Count + tag.Rueckrufe.Count == 0 ? "frei" : null)">
+        <section class="@(tag.Tag == Ansicht.Heute ? "heute" : tag.Anzahl == 0 ? "frei" : null)">
             <h2>@Ansicht.Wochentag(tag.Tag) <span>@Ansicht.Kurzdatum(tag.Tag)</span></h2>
             @if (Ansicht.Frei(tag.Tag) is { } frei) {<p class="freier-tag">@frei</p>}
-            @foreach (var (um, termin, rueckruf) in tag.Termine.Select(t => (t.Beginn, (Termin?)t, (Listenzeile?)null))
-                .Concat(tag.Rueckrufe.Select(z => (z.Meldung.RueckrufUm!.Value, (Termin?)null, (Listenzeile?)z))).OrderBy(x => x.Item1)) {
-                if (termin is not null) {
+            @foreach (var (um, termin, rueckruf, fremd) in tag.Termine.Select(t => (t.Beginn, (Termin?)t, (Listenzeile?)null, (Fremdtermin?)null))
+                .Concat(tag.Rueckrufe.Select(z => (z.Meldung.RueckrufUm!.Value, (Termin?)null, (Listenzeile?)z, (Fremdtermin?)null)))
+                .Concat(tag.Fremde.Select(f => (f.Beginn, (Termin?)null, (Listenzeile?)null, (Fremdtermin?)f))).OrderBy(x => x.Item1)) {
+                if (fremd is not null) {
+                    // Geführt wird er im anderen Programm. Hier lässt er sich nur ansehen.
+                    var wessen = fremd.Betreuer is { } name && name != User.Identity!.Name ? $", {name}" : "";
+                    <a class="eintrag" href="@(fremd.Adresse ?? "#")" rel="noreferrer">
+                        <span class="zeit">@Ansicht.Uhr(um) bis @Ansicht.Uhr(fremd.Ende)</span>
+                        <b>@(fremd.Kunde ?? fremd.Titel ?? fremd.Quelle)</b>
+                        @if (fremd is { Kunde: not null, Titel: not null }) {<span class="text">@fremd.Titel</span>}
+                        <small>Aus @fremd.Quelle@wessen</small>
+                    </a>
+                } else if (termin is not null) {
                     <a class="eintrag @(termin.Erledigt ? "erledigt" : null)" href="/termin/@termin.Id">
                         <span class="zeit">@Ansicht.Uhr(um) bis @Ansicht.Uhr(termin.Ende)</span>
                         <b>@termin.Kunde</b>
                         @if (termin.Worum is not null) {<span class="text">@termin.Worum</span>}
-                        <small>@Ansicht.Terminarttext(termin.Art)@(termin.SerieId is null ? "" : ", wiederkehrend")@(termin.Erledigt ? ", erledigt" : "")</small>
+                        <small>@Ansicht.Terminarttext(termin.Art)@(termin.SerieId is null ? "" : ", wiederkehrend")@(termin.Erledigt ? ", erledigt" : "")@(termin.Betreuer is { } wer && wer != User.Identity!.Name ? $", {wer}" : "")</small>
                     </a>
                 } else {
                     <a class="eintrag rueckruf" href="/meldung/@rueckruf!.Meldung.Id">

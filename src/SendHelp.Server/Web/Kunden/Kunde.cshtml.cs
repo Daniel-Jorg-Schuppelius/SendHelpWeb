@@ -85,7 +85,7 @@ public sealed class KundeModel(Kunden kunden, Meldungen meldungen, Zeiten zeiten
         if (kunden.Lesen(id) is null) {
             return NotFound();
         }
-        zeiten.Eintragen(id, null, Server.Zeiten.TagLesen(tag)!.Value, minuten!.Value, wofuer, Server.Zeiten.UhrLesen(beginn));
+        zeiten.Eintragen(id, null, Server.Zeiten.TagLesen(tag)!.Value, minuten!.Value, wofuer, Server.Zeiten.UhrLesen(beginn), User.Betreuer());
         return Zurueck(id, "zeiten");
     }
 

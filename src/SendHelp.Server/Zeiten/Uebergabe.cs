@@ -13,15 +13,7 @@ public sealed record Uebergabezeile(Zeiteintrag Zeit, TimeOnly Beginn, bool Vors
 /// Bereitet Zeiten für den Import "Projektzeiten" in workDiary auf. Der verlangt Beginn und Ende und erkennt an der
 /// Fremd-ID, was er schon hat: Dieselbe Datei zweimal einzulesen, legt nichts doppelt an.
 /// </summary>
-public sealed class Uebergabe(Zeiten zeiten, Kunden kunden, Servicezeiten service, Ablage ablage) {
-    private const string Mailname = "workdiary_mail";
-
-    /// <summary>Daran erkennt workDiary, wessen Zeiten es sind.</summary>
-    public string? Mail {
-        get => ablage.Lesen(Mailname) is { Length: > 0 } mail ? mail : null;
-        set => ablage.Setzen(Mailname, value ?? "");
-    }
-
+public sealed class Uebergabe(Zeiten zeiten, Kunden kunden, Servicezeiten service) {
     public List<Uebergabezeile> Planen(IReadOnlyCollection<Zeiteintrag> liste) {
         var projekte = kunden.Projekte();
         var zeilen = new List<Uebergabezeile>();
@@ -63,12 +55,13 @@ public sealed class Uebergabe(Zeiten zeiten, Kunden kunden, Servicezeiten servic
     /// <summary>
     /// Legt vorgeschlagene Uhrzeiten fest, damit dieselbe Zeit in jeder weiteren Datei gleich steht, und schreibt die Datei.
     /// </summary>
-    public byte[] Datei(IReadOnlyCollection<Zeiteintrag> liste) {
+    /// <param name="ersatz">Adresse für Zeiten, bei denen kein Betreuer steht oder dessen Adresse fehlt.</param>
+    public byte[] Datei(IReadOnlyCollection<Zeiteintrag> liste, string? ersatz) {
         var zeilen = Planen(liste);
         zeiten.BeginnFestlegen(zeilen.Where(z => z.Vorschlag).Select(z => (z.Zeit.Id, z.Beginn)));
         var text = new StringBuilder("user_email;date;start_time;end_time;project;description;external_id\r\n");
         foreach (var z in zeilen) {
-            text.AppendJoin(';', Feld(Mail ?? ""), Zeiten.Tagestext(z.Zeit.Tag), Uhr(z.Beginn), Uhr(z.Ende), Feld(z.Projekt), Feld(z.Zeit.Wofuer ?? ""), $"sendhelp-{z.Zeit.Kennung}").Append("\r\n");
+            text.AppendJoin(';', Feld(z.Zeit.BetreuerMail ?? ersatz ?? ""), Zeiten.Tagestext(z.Zeit.Tag), Uhr(z.Beginn), Uhr(z.Ende), Feld(z.Projekt), Feld(z.Zeit.Wofuer ?? ""), $"sendhelp-{z.Zeit.Kennung}").Append("\r\n");
         }
         return Encoding.UTF8.GetBytes(text.ToString()); // Ohne BOM, sonst hieße die erste Spalte anders.
     }

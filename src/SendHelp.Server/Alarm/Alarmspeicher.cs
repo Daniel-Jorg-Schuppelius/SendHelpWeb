@@ -13,12 +13,13 @@ public sealed record Alarmergebnis(bool Geklappt, DateTime Um, string Text);
 public sealed class Alarmspeicher(Datenbank datenbank) {
     public List<OffeneMeldung> Offene() {
         using var db = datenbank.Oeffnen();
+        // "<> 'Erledigt'" sagt dasselbe noch einmal, aber erst damit nimmt SQLite den Index über das Offene. Die Abfrage läuft alle zwei Sekunden.
         return db.Zeilen("""
             SELECT m.id, COALESCE(k.ansage, k.name) AS ansage, k.nachts, m.dringlichkeit, m.status_um,
                    COALESCE(l.anrufe, 0) AS anrufe, l.letzter_um, l.mail_um
             FROM meldungen m JOIN arbeitsplaetze a ON a.id = m.arbeitsplatz_id JOIN kunden k ON k.id = a.kunde_id
             LEFT JOIN alarme l ON l.meldung_id = m.id AND l.seit = m.status_um
-            WHERE m.status = 'Angekommen' ORDER BY m.status_um
+            WHERE m.status = 'Angekommen' AND m.status <> 'Erledigt' ORDER BY m.status_um
             """,
             z => new OffeneMeldung(Guid.Parse(z.Text("id")), z.Text("ansage"), z.GetInt64(2) != 0, Enum.Parse<Dringlichkeit>(z.Text("dringlichkeit")),
                 z.Zeit("status_um"), z.GetInt32(5), z.ZeitOderNull("letzter_um"), z.ZeitOderNull("mail_um") is not null));

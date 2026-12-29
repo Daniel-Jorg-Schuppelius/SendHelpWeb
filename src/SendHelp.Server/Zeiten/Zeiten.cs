@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Microsoft.Data.Sqlite;
+using SendHelp.Server.Vertrag;
 
 namespace SendHelp.Server;
 
@@ -11,26 +12,45 @@ namespace SendHelp.Server;
 /// <param name="Beginn">Uhrzeit beim Betreuer. Null, wenn nur die Dauer feststeht.</param>
 /// <param name="Kennung">Bleibt für immer dieselbe und wird nie noch einmal vergeben, anders als die Nummer.</param>
 public sealed record Zeiteintrag(
-    long Id, long KundeId, string Kunde, Guid? MeldungId, DateOnly Tag, int Minuten, string? Wofuer, DateTime? AbgerechnetUm, TimeOnly? Beginn, string Kennung);
+    long Id, long KundeId, string Kunde, Guid? MeldungId, DateOnly Tag, int Minuten, string? Wofuer, DateTime? AbgerechnetUm, TimeOnly? Beginn, string Kennung) {
+    /// <summary>Wer gearbeitet hat. Null bei Zeiten von früher, als es mehrere Betreuer gab und keiner eingetragen wurde.</summary>
+    public long? BetreuerId { get; init; }
+    public string? Betreuer { get; init; }
+
+    /// <summary>Seine Adresse in workDiary.</summary>
+    public string? BetreuerMail { get; init; }
+
+    /// <summary>Wann ein angebundenes Programm die Zeit zuerst als übernommen gemeldet hat.</summary>
+    public DateTime? UebernommenUm { get; init; }
+}
 
 /// <summary>Erfasste Arbeitszeit je Kunde, als Grundlage für die Rechnung.</summary>
-public sealed class Zeiten(Datenbank datenbank) {
+public sealed class Zeiten(Datenbank datenbank, TimeProvider uhr) {
     public const int MinutenHoechstens = 24 * 60;
     public const int WofuerZeichen = 200;
     private const string TagFormat = "yyyy-MM-dd";
     private const string UhrFormat = "HH:mm";
 
-    private const string Spalten = "SELECT z.*, k.name AS kunde FROM zeiten z JOIN kunden k ON k.id = z.kunde_id ";
+    /// <summary>Tage. So lange erfährt ein angebundenes Programm, dass eine Zeit gelöscht wurde.</summary>
+    public const int EntferntMerken = 365;
 
-    public void Eintragen(long kunde, Guid? meldung, DateOnly tag, int minuten, string? wofuer, TimeOnly? beginn = null) {
+    private const string Spalten = "SELECT z.*, k.name AS kunde, k.fremd_id AS kunde_fremd, k.projekt, b.name AS betreuer, b.mail AS betreuer_mail FROM zeiten z JOIN kunden k ON k.id = z.kunde_id LEFT JOIN betreuer b ON b.id = z.betreuer_id ";
+
+    /// <param name="betreuer">Wer gearbeitet hat.</param>
+    public void Eintragen(long kunde, Guid? meldung, DateOnly tag, int minuten, string? wofuer, TimeOnly? beginn = null, long? betreuer = null) {
         using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
         db.Ausfuehren("""
-            INSERT INTO zeiten (kunde_id, meldung_id, tag, minuten, wofuer, beginn, kennung)
-            VALUES ($kunde, $meldung, $tag, $minuten, $wofuer, $beginn, lower(hex(randomblob(8))))
-            """, ("$beginn", Uhrtext(beginn)),
+            INSERT INTO zeiten (kunde_id, meldung_id, tag, minuten, wofuer, beginn, kennung, betreuer_id, stand)
+            VALUES ($kunde, $meldung, $tag, $minuten, $wofuer, $beginn, lower(hex(randomblob(8))), $wer, $stand)
+            """, ("$beginn", Uhrtext(beginn)), ("$wer", betreuer), ("$stand", NaechsterStand(db)),
             ("$kunde", kunde), ("$meldung", meldung?.ToString()), ("$tag", Tagestext(tag)), ("$minuten", minuten),
             ("$wofuer", string.IsNullOrWhiteSpace(wofuer) ? null : wofuer.Trim()));
+        tx.Commit();
     }
+
+    /// <summary>Jede Änderung bekommt einen eigenen Stand. Zwei Zeiten mit demselben könnte ein Abruf in Seiten nicht trennen.</summary>
+    private static long NaechsterStand(SqliteConnection db) => db.Wert<long>("UPDATE zaehler SET zeiten = zeiten + 1 RETURNING zeiten");
 
     public Zeiteintrag? Eintrag(long id) {
         using var db = datenbank.Oeffnen();
@@ -40,14 +60,25 @@ public sealed class Zeiten(Datenbank datenbank) {
     /// <returns>Falsch, wenn es den Eintrag nicht gibt oder er schon abgerechnet ist.</returns>
     public bool Aendern(long id, DateOnly tag, int minuten, string? wofuer, TimeOnly? beginn = null) {
         using var db = datenbank.Oeffnen();
-        return db.Ausfuehren("UPDATE zeiten SET tag = $tag, minuten = $minuten, wofuer = $wofuer, beginn = $beginn WHERE id = $id AND abgerechnet_um IS NULL",
-            ("$beginn", Uhrtext(beginn)), ("$id", id), ("$tag", Tagestext(tag)), ("$minuten", minuten), ("$wofuer", string.IsNullOrWhiteSpace(wofuer) ? null : wofuer.Trim())) == 1;
+        using var tx = db.BeginTransaction();
+        var geaendert = db.Ausfuehren("UPDATE zeiten SET tag = $tag, minuten = $minuten, wofuer = $wofuer, beginn = $beginn, stand = $stand WHERE id = $id AND abgerechnet_um IS NULL",
+            ("$beginn", Uhrtext(beginn)), ("$id", id), ("$tag", Tagestext(tag)), ("$minuten", minuten), ("$wofuer", string.IsNullOrWhiteSpace(wofuer) ? null : wofuer.Trim()),
+            ("$stand", NaechsterStand(db))) == 1;
+        tx.Commit();
+        return geaendert;
     }
 
     /// <returns>Falsch, wenn es den Eintrag nicht gibt oder er schon abgerechnet ist.</returns>
     public bool Loeschen(long id) {
         using var db = datenbank.Oeffnen();
-        return db.Ausfuehren("DELETE FROM zeiten WHERE id = $id AND abgerechnet_um IS NULL", ("$id", id)) == 1;
+        using var tx = db.BeginTransaction();
+        // Ein angebundenes Programm hat die Zeit vielleicht schon. Es erfährt beim nächsten Abruf, dass sie weg ist.
+        var geloescht = db.Ausfuehren("""
+            INSERT INTO zeiten_entfernt (stand, kennung, um) SELECT $stand, kennung, $um FROM zeiten WHERE id = $id AND abgerechnet_um IS NULL
+            """, ("$id", id), ("$stand", NaechsterStand(db)), ("$um", uhr.GetUtcNow().UtcDateTime.Millisekunden())) == 1
+            && db.Ausfuehren("DELETE FROM zeiten WHERE id = $id AND abgerechnet_um IS NULL", ("$id", id)) == 1;
+        tx.Commit();
+        return geloescht;
     }
 
     /// <param name="um">Null nimmt die Markierung zurück. Schon Abgerechnetes behält seinen Zeitpunkt.</param>
@@ -55,8 +86,8 @@ public sealed class Zeiten(Datenbank datenbank) {
         using var db = datenbank.Oeffnen();
         using var tx = db.BeginTransaction();
         foreach (var id in ids) {
-            db.Ausfuehren("UPDATE zeiten SET abgerechnet_um = CASE WHEN $um IS NULL THEN NULL ELSE COALESCE(abgerechnet_um, $um) END WHERE id = $id",
-                ("$id", id), ("$um", um?.Millisekunden()));
+            db.Ausfuehren("UPDATE zeiten SET abgerechnet_um = CASE WHEN $um IS NULL THEN NULL ELSE COALESCE(abgerechnet_um, $um) END, stand = $stand WHERE id = $id",
+                ("$id", id), ("$um", um?.Millisekunden()), ("$stand", NaechsterStand(db)));
         }
         tx.Commit();
     }
@@ -72,9 +103,49 @@ public sealed class Zeiten(Datenbank datenbank) {
         using var db = datenbank.Oeffnen();
         using var tx = db.BeginTransaction();
         foreach (var (id, beginn) in zeiten) {
-            db.Ausfuehren("UPDATE zeiten SET beginn = $beginn WHERE id = $id AND beginn IS NULL", ("$id", id), ("$beginn", Uhrtext(beginn)));
+            db.Ausfuehren("UPDATE zeiten SET beginn = $beginn, stand = $stand WHERE id = $id AND beginn IS NULL",
+                ("$id", id), ("$beginn", Uhrtext(beginn)), ("$stand", NaechsterStand(db)));
         }
         tx.Commit();
+    }
+
+    /// <summary>
+    /// Für ein angebundenes Programm: alle Zeiten, die sich seit einem Stand geändert haben, die älteste Änderung zuerst.
+    /// Stand 0 liefert alles. Gelöschte kommen nur mit ihrer Kennung.
+    /// </summary>
+    public AnbindungZeiten Seit(long seit, int hoechstens = 500) {
+        using var db = datenbank.Oeffnen();
+        // Zähler und Zeilen müssen zusammenpassen, sonst ginge eine Änderung dazwischen verloren.
+        using var tx = db.BeginTransaction(deferred: true);
+        var stand = db.Wert<long>("SELECT zeiten FROM zaehler");
+        var zeilen = db.Zeilen($"{Spalten}WHERE z.stand > $seit ORDER BY z.stand LIMIT {hoechstens + 1}", z => {
+            var e = Lesen(z);
+            return new AnbindungZeit(e.Kennung, z.GetInt64(z.GetOrdinal("stand")), false, e.KundeId, e.Kunde, z.TextOderNull("kunde_fremd"), z.TextOderNull("projekt"),
+                e.BetreuerId, e.Betreuer, e.BetreuerMail, e.Tag, Uhrtext(e.Beginn), e.Minuten, e.Wofuer, e.MeldungId, e.AbgerechnetUm, e.UebernommenUm);
+        }, ("$seit", seit));
+        zeilen.AddRange(db.Zeilen($"SELECT stand, kennung FROM zeiten_entfernt WHERE stand > $seit ORDER BY stand LIMIT {hoechstens + 1}",
+            z => new AnbindungZeit(z.GetString(1), z.GetInt64(0), true), ("$seit", seit)));
+        zeilen = [.. zeilen.OrderBy(z => z.Stand).Take(hoechstens + 1)];
+        var weitere = zeilen.Count > hoechstens;
+        if (weitere) {
+            zeilen.RemoveAt(hoechstens);
+            stand = zeilen[^1].Stand;
+        }
+        return new AnbindungZeiten(stand, weitere, zeilen);
+    }
+
+    /// <summary>
+    /// Das angebundene Programm hat diese Zeiten. Das ist etwas anderes als abgerechnet und sperrt nichts: Eine spätere
+    /// Änderung bekommt einen neuen Stand und kommt beim nächsten Abruf wieder.
+    /// </summary>
+    /// <returns>Wie viele der Kennungen es gibt.</returns>
+    public int Uebernommen(IEnumerable<string> kennungen, DateTime um) {
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        var anzahl = kennungen.Distinct().Sum(k => db.Ausfuehren("UPDATE zeiten SET uebernommen_um = COALESCE(uebernommen_um, $um) WHERE kennung = $kennung",
+            ("$kennung", k), ("$um", um.Millisekunden())));
+        tx.Commit();
+        return anzahl;
     }
 
     /// <summary>Alles noch nicht Abgerechnete, egal aus welchem Monat.</summary>
@@ -103,11 +174,11 @@ public sealed class Zeiten(Datenbank datenbank) {
 
     /// <summary>Für Excel: mit BOM und Strichpunkt, sonst stimmen im deutschen Excel weder Umlaute noch Spalten.</summary>
     public static byte[] AlsCsv(IEnumerable<Zeiteintrag> zeiten) {
-        var text = new StringBuilder("Datum;Kunde;Minuten;Stunden;Wofür\r\n");
+        var text = new StringBuilder("Datum;Kunde;Minuten;Stunden;Wofür;Betreuer\r\n");
         foreach (var z in zeiten) {
             text.Append(z.Tag.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)).Append(';').Append(Feld(z.Kunde)).Append(';')
                 .Append(z.Minuten).Append(';').Append((z.Minuten / 60m).ToString("0.00", CultureInfo.InvariantCulture).Replace('.', ',')).Append(';')
-                .Append(Feld(z.Wofuer ?? "")).Append("\r\n");
+                .Append(Feld(z.Wofuer ?? "")).Append(';').Append(Feld(z.Betreuer ?? "")).Append("\r\n");
         }
         return [.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes(text.ToString())];
     }
@@ -131,5 +202,8 @@ public sealed class Zeiten(Datenbank datenbank) {
     private static Zeiteintrag Lesen(SqliteDataReader z) => new(
         z.GetInt64(0), z.GetInt64(1), z.Text("kunde"), z.TextOderNull("meldung_id") is { } id ? Guid.Parse(id) : null,
         TagLesen(z.Text("tag"))!.Value, z.GetInt32(4), z.TextOderNull("wofuer"), z.ZeitOderNull("abgerechnet_um"),
-        UhrLesen(z.TextOderNull("beginn")), z.Text("kennung"));
+        UhrLesen(z.TextOderNull("beginn")), z.Text("kennung")) {
+        BetreuerId = z.IsDBNull(z.GetOrdinal("betreuer_id")) ? null : z.GetInt64(z.GetOrdinal("betreuer_id")),
+        Betreuer = z.TextOderNull("betreuer"), BetreuerMail = z.TextOderNull("betreuer_mail"), UebernommenUm = z.ZeitOderNull("uebernommen_um"),
+    };
 }

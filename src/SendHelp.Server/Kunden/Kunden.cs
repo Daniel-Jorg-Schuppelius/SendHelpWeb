@@ -8,7 +8,13 @@ namespace SendHelp.Server;
 /// <param name="ZuletztUm">Letzte Verbindung irgendeines Computers.</param>
 public sealed record Kunde(
     long Id, string Name, string? Ansage, bool Nachts, string? Ansprechpartner, string? Telefon, string? Notiz,
-    int Computer, int Offene, DateTime? ZuletztUm, string? Mail, string? Anschrift);
+    int Computer, int Offene, DateTime? ZuletztUm, string? Mail, string? Anschrift) {
+    /// <summary>Kennung im angebundenen Programm, etwa workDiary. Ist sie gesetzt, kommen die Stammdaten von dort.</summary>
+    public string? FremdId { get; init; }
+
+    /// <summary>Projekt im angebundenen Programm, zu dem die Zeiten gehören.</summary>
+    public string? Projekt { get; init; }
+}
 
 /// <summary>Was der Betreuer über einen Kunden einträgt.</summary>
 public sealed record Stammdaten(string? Name, string? Ansprechpartner, string? Telefon, string? Mail, string? Anschrift, string? Notiz);
@@ -50,12 +56,19 @@ public sealed partial class Kunden(Datenbank datenbank) {
     private const string Spalten = """
         SELECT k.id, k.name, k.ansage, k.nachts, k.ansprechpartner, k.telefon, k.notiz,
                (SELECT COUNT(*) FROM arbeitsplaetze a WHERE a.kunde_id = k.id AND a.intern = 0) AS computer,
-               (SELECT COUNT(*) FROM meldungen m JOIN arbeitsplaetze a ON a.id = m.arbeitsplatz_id
-                WHERE a.kunde_id = k.id AND m.status <> 'Erledigt') AS offene,
+               COALESCE(o.offene, 0) AS offene,
                (SELECT MAX(zuletzt_um) FROM arbeitsplaetze a WHERE a.kunde_id = k.id AND a.intern = 0) AS zuletzt_um,
-               k.mail, k.anschrift
-        FROM kunden k
+               k.mail, k.anschrift, k.fremd_id, k.projekt
+        FROM kunden k LEFT JOIN
+            -- Einmal für alle gezählt und von den wenigen offenen Meldungen aus. CROSS JOIN legt diese Reihenfolge fest,
+            -- sonst ginge SQLite je Kunde durch alle seine Meldungen.
+            (SELECT a.kunde_id, COUNT(*) AS offene FROM meldungen m CROSS JOIN arbeitsplaetze a ON a.id = m.arbeitsplatz_id
+             WHERE m.status <> 'Erledigt' GROUP BY a.kunde_id) o ON o.kunde_id = k.id
         """;
+
+    private sealed record Gezaehlt(string Stand, int Zahl);
+
+    private Gezaehlt? _auffaellige;
 
     [GeneratedRegex(@"\((?<frei>[0-9]{1,3})[\s\u00A0]?%\)\s*$")]
     private static partial Regex FreiInProzent();
@@ -96,6 +109,100 @@ public sealed partial class Kunden(Datenbank datenbank) {
             ("$anschrift", Leer(s.Anschrift)), ("$notiz", Leer(s.Notiz)));
         tx.Commit();
         return null;
+    }
+
+    /// <summary>
+    /// Ein angebundenes Programm führt die Stammdaten und schreibt sie hierher. Was es nicht nennt, wird geleert; die Notiz
+    /// bleibt, sie gehört SendHelp.
+    /// </summary>
+    /// <param name="personen">Weitere Ansprechpartner; die Liste ersetzt die bisherigen. Null lässt sie, wie sie sind.</param>
+    public void VonAussenSpeichern(long id, Stammdaten s, string? fremdId, string? projekt, IReadOnlyList<Kontaktperson>? personen = null) {
+        (fremdId, projekt) = (Leer(fremdId), Leer(projekt));
+        if (Lesen(id) is not { } bisher) {
+            throw new ApiFehler(StatusCodes.Status404NotFound, "Diesen Kunden gibt es nicht.");
+        }
+        // Vor dem ersten Schreiben geprüft, damit nicht die Stammdaten stehen und die Ansprechpartner fehlen.
+        if (personen is not null && PersonenFehler(personen) is { } falsch) {
+            throw ApiFehler.Ungueltig(falsch);
+        }
+        if (fremdId?.Length > Anbindungsendpunkte.FremdIdZeichen || projekt?.Length > KundenGrenzen.Projekt) {
+            throw ApiFehler.Ungueltig("Ein Eintrag ist zu lang.");
+        }
+        using (var db = datenbank.Oeffnen()) {
+            if (fremdId is not null && db.Wert<long>("SELECT COUNT(*) FROM kunden WHERE fremd_id = $fremd AND id <> $id", ("$fremd", fremdId), ("$id", id)) > 0) {
+                throw ApiFehler.Konflikt("Diese fremdId gehört schon zu einem anderen Kunden.");
+            }
+        }
+        if (StammdatenSpeichern(id, s with { Notiz = bisher.Notiz }) is { } fehler) {
+            throw fehler.Contains("gibt es schon", StringComparison.Ordinal) ? ApiFehler.Konflikt(fehler) : ApiFehler.Ungueltig(fehler);
+        }
+        using (var db = datenbank.Oeffnen()) {
+            db.Ausfuehren("UPDATE kunden SET fremd_id = $fremd, projekt = $projekt WHERE id = $id", ("$id", id), ("$fremd", fremdId), ("$projekt", projekt));
+        }
+        if (personen is not null) {
+            PersonenErsetzen(id, personen);
+        }
+    }
+
+    /// <returns>Was an der Liste nicht stimmt, oder null.</returns>
+    private static string? PersonenFehler(IReadOnlyList<Kontaktperson> personen) =>
+        personen.Count > KundenGrenzen.Personen ? $"Mehr als {KundenGrenzen.Personen} Ansprechpartner je Kunde gehen nicht."
+        : personen.Any(p => Leer(p.Name) is not { Length: <= KundenGrenzen.Ansprechpartner }) ? "Jeder Ansprechpartner braucht einen Namen."
+        : personen.Any(p => p.Aufgabe?.Length > KundenGrenzen.Aufgabe || p.Telefon?.Length > KundenGrenzen.Telefon || p.Mail?.Length > Grenzen.Mail) ? "Ein Eintrag bei den Ansprechpartnern ist zu lang."
+        : personen.Any(p => Leer(p.Mail) is { } adresse && !Mailadresse.Gueltig(adresse)) ? "Die E-Mail-Adresse eines Ansprechpartners stimmt nicht."
+        : null;
+
+    /// <summary>
+    /// Setzt die Ansprechpartner, wie das führende Programm sie nennt. Die Aufgabe pflegt man hier: Nennt die Eingabe
+    /// keine, bleibt die bisherige des Ansprechpartners mit demselben Namen.
+    /// </summary>
+    private void PersonenErsetzen(long kunde, IReadOnlyList<Kontaktperson> personen) {
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        var aufgaben = db.Zeilen("SELECT name, aufgabe FROM ansprechpartner WHERE kunde_id = $kunde AND aufgabe IS NOT NULL",
+                z => (Name: z.GetString(0), Aufgabe: z.GetString(1)), ("$kunde", kunde))
+            .GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Aufgabe, StringComparer.OrdinalIgnoreCase);
+        db.Ausfuehren("DELETE FROM ansprechpartner WHERE kunde_id = $kunde", ("$kunde", kunde));
+        foreach (var p in personen) {
+            var name = Leer(p.Name)!;
+            db.Ausfuehren("INSERT INTO ansprechpartner (kunde_id, name, aufgabe, telefon, mail) VALUES ($kunde, $name, $aufgabe, $telefon, $mail)",
+                ("$kunde", kunde), ("$name", name), ("$aufgabe", Leer(p.Aufgabe) ?? aufgaben.GetValueOrDefault(name)), ("$telefon", Leer(p.Telefon)), ("$mail", Leer(p.Mail)));
+        }
+        tx.Commit();
+    }
+
+    /// <summary>Die Ansprechpartner aller Kunden in einer Abfrage, für die Liste der Anbindung.</summary>
+    public ILookup<long, Kontaktperson> AllePersonen() {
+        using var db = datenbank.Oeffnen();
+        return db.Zeilen("SELECT kunde_id, id, name, aufgabe, telefon, mail FROM ansprechpartner ORDER BY name COLLATE NOCASE, id",
+            z => (Kunde: z.GetInt64(0), Person: new Kontaktperson(z.GetInt64(1), z.GetString(2), z.TextOderNull("aufgabe"), z.TextOderNull("telefon"), z.TextOderNull("mail"))))
+            .ToLookup(p => p.Kunde, p => p.Person);
+    }
+
+    /// <summary>Ein Kunde, den es im angebundenen Programm schon gibt. Einen Kundencode bekommt er erst in der Webübersicht.</summary>
+    /// <returns>Seine Nummer.</returns>
+    public long VonAussenAnlegen(Stammdaten s, string? fremdId, string? projekt, IReadOnlyList<Kontaktperson>? personen = null) {
+        if (Leer(s.Name) is not { Length: <= Grenzen.Name } name) {
+            throw ApiFehler.Ungueltig("Bitte einen Namen angeben.");
+        }
+        long id;
+        using (var db = datenbank.Oeffnen()) {
+            using var tx = db.BeginTransaction();
+            if (db.Wert<long>("SELECT COUNT(*) FROM kunden WHERE name = $name", ("$name", name)) > 0) {
+                throw ApiFehler.Konflikt($"Den Kunden \"{name}\" gibt es schon.");
+            }
+            // Die beiden alten Spalten für den Code enthalten nur noch Zufall, siehe Datenbank.cs.
+            id = db.Wert<long>("INSERT INTO kunden (name, code_hash, code_gueltig_bis) VALUES ($name, lower(hex(randomblob(32))), 0) RETURNING id", ("$name", name));
+            tx.Commit();
+        }
+        try {
+            VonAussenSpeichern(id, s, fremdId, projekt, personen);
+        } catch (ApiFehler) {
+            using var db = datenbank.Oeffnen();
+            db.Ausfuehren("DELETE FROM kunden WHERE id = $id", ("$id", id)); // Halb angelegt soll er nicht stehen bleiben.
+            throw;
+        }
+        return id;
     }
 
     /// <param name="ansage">Etwa eine Kundennummer statt des Namens, für Anruf und E-Mail. Null nimmt wieder den Namen.</param>
@@ -156,11 +263,33 @@ public sealed partial class Kunden(Datenbank datenbank) {
         return db.Ausfuehren("DELETE FROM ansprechpartner WHERE id = $id AND kunde_id = $kunde", ("$id", id), ("$kunde", kunde)) == 1;
     }
 
-    /// <summary>Alle PCs aller Kunden, jeder nur einmal.</summary>
-    public List<Computerzeile> Computeruebersicht() => [.. Liste().Where(k => k.Computer > 0).SelectMany(k => Computer(k.Id)
-        .GroupBy(c => c.Rechner, StringComparer.OrdinalIgnoreCase).Select(pc => new Computerzeile(k.Id, k.Name, pc.First().Rechner,
-            string.Join(", ", pc.Select(c => c.Benutzer)), pc.Max(c => c.ZuletztUm), pc.All(c => c.Gesperrt), pc.Max(c => c.Version),
-            pc.OrderByDescending(c => c.Stand ?? DateTime.MinValue).First())))];
+    /// <summary>Alle PCs aller Kunden, jeder nur einmal. Eine Abfrage für alle, denn die Leiste zählt damit auf jeder Seite.</summary>
+    public List<Computerzeile> Computeruebersicht() {
+        using var db = datenbank.Oeffnen();
+        return [.. db.Zeilen(Computerspalten + " ORDER BY k.name COLLATE NOCASE, k.id, a.rechner COLLATE NOCASE, a.benutzer COLLATE NOCASE",
+                z => (KundeId: z.GetInt64(10), Kunde: z.GetString(11), Computer: ComputerLesen(z)))
+            .GroupBy(c => (c.KundeId, Rechner: c.Computer.Rechner.ToUpperInvariant()))
+            .Select(pc => new Computerzeile(pc.Key.KundeId, pc.First().Kunde, pc.First().Computer.Rechner,
+                string.Join(", ", pc.Select(c => c.Computer.Benutzer)), pc.Max(c => c.Computer.ZuletztUm), pc.All(c => c.Computer.Gesperrt), pc.Max(c => c.Computer.Version),
+                pc.Select(c => c.Computer).OrderByDescending(c => c.Stand ?? DateTime.MinValue).First()))];
+    }
+
+    /// <summary>
+    /// Für die Leiste auf jeder Seite. Neu gezählt wird nur, wenn eine Diagnose oder ein Arbeitsplatz dazukam oder verschwand.
+    /// </summary>
+    public int AuffaelligeComputer() {
+        string stand;
+        using (var db = datenbank.Oeffnen()) {
+            stand = db.Wert<string>("""
+                SELECT (SELECT COUNT(*) || '.' || COALESCE(MAX(eingegangen_um), 0) FROM meldungen WHERE diagnose IS NOT NULL)
+                    || '.' || (SELECT COUNT(*) || '.' || COALESCE(MAX(id), 0) FROM arbeitsplaetze)
+                """)!;
+        }
+        if (_auffaellige is not { } bekannt || bekannt.Stand != stand) {
+            _auffaellige = bekannt = new(stand, Computeruebersicht().Count(c => c.Daten.Auffaellig.Count > 0));
+        }
+        return bekannt.Zahl;
+    }
 
     /// <summary>
     /// Die höchste Version, die schon ein PC hat. Daran misst sich, was veraltet ist: Der Dienst fragt dafür nicht bei GitHub nach.
@@ -170,21 +299,26 @@ public sealed partial class Kunden(Datenbank datenbank) {
         return db.Zeilen("SELECT DISTINCT version FROM arbeitsplaetze WHERE version IS NOT NULL", z => Version.Parse(z.GetString(0))).Max();
     }
 
+    /// <summary>Die Angaben stammen aus der Kurzfassung der letzten Diagnose jedes Benutzers.</summary>
+    private const string Computerspalten = """
+        SELECT a.id, a.rechner, a.benutzer, a.angelegt_um, MAX(a.zuletzt_um, COALESCE(g.zuletzt_um, 0)) AS zuletzt_um, a.gesperrt,
+               m.eingegangen_um AS stand, m.kurz AS diagnose, a.geraet_id, a.version, k.id AS kunde_id, k.name AS kunde
+        FROM arbeitsplaetze a JOIN kunden k ON k.id = a.kunde_id LEFT JOIN geraete g ON g.id = a.geraet_id LEFT JOIN meldungen m ON m.id =
+            (SELECT id FROM meldungen WHERE arbeitsplatz_id = a.id AND diagnose IS NOT NULL ORDER BY eingegangen_um DESC LIMIT 1)
+        WHERE a.intern = 0
+        """;
+
     public List<Computer> Computer(long kunde) {
         using var db = datenbank.Oeffnen();
-        return db.Zeilen("""
-            SELECT a.id, a.rechner, a.benutzer, a.angelegt_um, MAX(a.zuletzt_um, COALESCE(g.zuletzt_um, 0)) AS zuletzt_um, a.gesperrt,
-                   m.eingegangen_um AS stand, m.diagnose, a.geraet_id, a.version
-            FROM arbeitsplaetze a LEFT JOIN geraete g ON g.id = a.geraet_id LEFT JOIN meldungen m ON m.id =
-                (SELECT id FROM meldungen WHERE arbeitsplatz_id = a.id AND diagnose IS NOT NULL ORDER BY eingegangen_um DESC LIMIT 1)
-            WHERE a.kunde_id = $kunde AND a.intern = 0 ORDER BY a.rechner COLLATE NOCASE, a.benutzer COLLATE NOCASE
-            """, z => {
-                var diagnose = Fernwartung.DiagnoseLesen(z.TextOderNull("diagnose"));
-                return new Computer(z.GetInt64(0), z.Text("rechner"), z.Text("benutzer"), z.Zeit("angelegt_um"), z.Zeit("zuletzt_um"),
-                    z.GetInt64(5) != 0, z.ZeitOderNull("stand"), Werte(diagnose, DiagnoseSchluessel.Windows).FirstOrDefault(w => w.Name == "Ausgabe")?.Wert,
-                    Auffaelliges(diagnose), Laufwerke(diagnose), Fernwartung.Ziele(diagnose), z.IsDBNull(8) ? null : z.GetInt64(8),
-                    Version.TryParse(z.TextOderNull("version"), out var version) ? version : null);
-            }, ("$kunde", kunde));
+        return db.Zeilen(Computerspalten + " AND a.kunde_id = $kunde ORDER BY a.rechner COLLATE NOCASE, a.benutzer COLLATE NOCASE", ComputerLesen, ("$kunde", kunde));
+    }
+
+    private static Computer ComputerLesen(SqliteDataReader z) {
+        var diagnose = Fernwartung.DiagnoseLesen(z.TextOderNull("diagnose"));
+        return new Computer(z.GetInt64(0), z.Text("rechner"), z.Text("benutzer"), z.Zeit("angelegt_um"), z.Zeit("zuletzt_um"),
+            z.GetInt64(5) != 0, z.ZeitOderNull("stand"), Werte(diagnose, DiagnoseSchluessel.Windows).FirstOrDefault(w => w.Name == "Ausgabe")?.Wert,
+            Auffaelliges(diagnose), Laufwerke(diagnose), Fernwartung.Ziele(diagnose), z.IsDBNull(8) ? null : z.GetInt64(8),
+            Version.TryParse(z.TextOderNull("version"), out var version) ? version : null);
     }
 
     /// <summary>Für die Suche: alle Stammdaten und Ansprechpartner, Telefonnummern in jeder Schreibweise.</summary>
@@ -244,5 +378,5 @@ public sealed partial class Kunden(Datenbank datenbank) {
     private static Kunde KundeLesen(SqliteDataReader z) => new(
         z.GetInt64(0), z.Text("name"), z.TextOderNull("ansage"), z.GetInt64(3) != 0,
         z.TextOderNull("ansprechpartner"), z.TextOderNull("telefon"), z.TextOderNull("notiz"), z.GetInt32(7), z.GetInt32(8), z.ZeitOderNull("zuletzt_um"),
-        z.TextOderNull("mail"), z.TextOderNull("anschrift"));
+        z.TextOderNull("mail"), z.TextOderNull("anschrift")) { FremdId = z.TextOderNull("fremd_id"), Projekt = z.TextOderNull("projekt") };
 }

@@ -20,6 +20,15 @@ public static partial class Fernwartung {
         }
     }
 
+    /// <summary>
+    /// Nur die Gruppen, aus denen die Listen etwas zeigen: Fernwartung, Windows und Laufwerke. Die ganze Diagnose ist oft
+    /// zwanzigmal so groß und wird nur in der einzelnen Meldung gebraucht.
+    /// </summary>
+    /// <returns>Null ohne Diagnose. Sonst immer ein Text, auch wenn keine der Gruppen dabei ist.</returns>
+    public static string? Kurz(string? json) => json is null ? null : JsonSerializer.Serialize(
+        new Diagnose([.. (DiagnoseLesen(json)?.Gruppen ?? []).Where(g => g.Schluessel is DiagnoseSchluessel.Fernwartung or DiagnoseSchluessel.Windows or DiagnoseSchluessel.Leistung)]),
+        JsonSerializerOptions.Web);
+
     public static IReadOnlyList<Fernziel> Ziele(Diagnose? diagnose) => [.. (diagnose?.Gruppen ?? [])
         .Where(g => g.Schluessel == DiagnoseSchluessel.Fernwartung)
         .SelectMany(g => g.Werte)

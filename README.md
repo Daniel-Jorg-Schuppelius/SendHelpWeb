@@ -65,7 +65,8 @@ dotnet run --project src/SendHelp.Server -- betreuer-anlegen "Daniel"
 dotnet run --project src/SendHelp.Server -- arbeitsplaetze
 ```
 
-Weitere Befehle: `code-anlegen "Muster GmbH" 1h|1d|1w`, `arbeitsplatz-sperren`, `empfaenger-sperren`, `betreuer-zuruecksetzen`.
+Weitere Befehle: `code-anlegen "Muster GmbH" 1h|1d|1w`, `arbeitsplatz-sperren`, `empfaenger-sperren`, `betreuer-zuruecksetzen`,
+`anbindung-anlegen "workDiary"`.
 Kundencode, Schlüssel und Kennwort werden nur einmal angezeigt; gespeichert ist nur der Hashwert.
 
 Endgültig löschen, etwa am Vertragsende. Ohne `ja` zeigen beide Befehle nur, was wegfällt:
@@ -85,6 +86,9 @@ Authenticator-App. Beides ist zum Anmelden nötig. Das Geheimnis liegt lesbar in
 die Einmalcodes damit nachrechnet. Eine Sitzung endet nach 12 Stunden, `betreuer-zuruecksetzen` beendet alle
 sofort. Nach zehn Fehlversuchen ist die Adresse für 15 Minuten gesperrt.
 
+Den ersten Betreuer legt der Befehl an, alle weiteren die Seite „Betreuer“ in der Verwaltung. Sie zeigt Kennwort
+und Geheimnis ebenfalls nur einmal.
+
 | Bereich | Inhalt |
 |---|---|
 | Übersicht | Startseite: was gerade drängt, die nächsten Aufgaben mit passendem Knopf, der heutige Tag, auffällige Computer, Meldungen je Woche und Stand der Dienste |
@@ -101,9 +105,10 @@ sofort. Nach zehn Fehlversuchen ist die Adresse für 15 Minuten gesperrt.
 | Textbausteine | Antworten an Kunden und Lösungen für die Notiz, in der Meldung mit einem Klick einzufügen; zu erreichen über Verwaltung und Meldung |
 | Servicezeiten | Tage, Uhrzeiten, Feiertage nach Bundesland, Urlaub, Hinweis für Kunden; zu erreichen über Verwaltung |
 | Zugriffe | Adressen, die den Dienst aufgerufen haben, mit Zugang, falschen Anmeldungen und einzelnen Anfragen; zu erreichen über Verwaltung |
-| Verwaltung | Empfänger, Testanruf, Testmail, Stand der Sicherung |
+| Betreuer | Zugänge anlegen, Name und E-Mail-Adresse ändern, Zugang zurücksetzen, löschen; zu erreichen über Verwaltung |
+| Verwaltung | Empfänger, Anbindungen, Testanruf, Testmail, Stand der Sicherung |
 
-- Löschen und das Einrichten eines Empfängers verlangen einen frischen Einmalcode. Der von der Anmeldung gilt nicht noch einmal.
+- Löschen, das Einrichten eines Empfängers sowie das Anlegen und Zurücksetzen eines Betreuers verlangen einen frischen Einmalcode. Der von der Anmeldung gilt nicht noch einmal.
 - Angaben zu Computern stammen aus der letzten Meldung mit Diagnose und verschwinden mit ihr.
 - Die Reaktionszeit ist der Median und zählt nur Meldungen, die in der Servicezeit eingingen.
 - Der Vormonat zählt im Vergleich nur bis zum selben Tag.
@@ -128,19 +133,81 @@ sofort. Nach zehn Fehlversuchen ist die Adresse für 15 Minuten gesperrt.
 - Die Datei für workDiary passt zum Import „Projektzeiten“. Jede Zeit trägt eine feste Kennung, zweimal eingelesen entsteht nichts
   doppelt. Fehlt eine Uhrzeit, schlägt der Dienst den nächsten freien Platz ab Beginn der Servicezeit vor und trägt ihn beim
   Herunterladen ein. Als abgerechnet gelten die Zeiten erst nach „Als abgerechnet markieren“.
+  Jede Zeile trägt die E-Mail-Adresse ihres Betreuers aus der Verwaltung. Wo keiner steht oder seine Adresse fehlt, gilt die Adresse dessen, der die Datei holt.
 - Der Suchbegriff steht verschlüsselt in einem Cookie und nicht in der Adresse, damit er nicht im Protokoll des Webservers landet.
 - Den Stand der Sicherung liest der Dienst am Zeitstempel von `letzte-sicherung` neben der Datenbank ab. Das Skript
   `betrieb/sendhelp-tresor` setzt ihn nach jeder geprüften Sicherung.
 - Neue Meldungen erscheinen ohne Neuladen und mit Ton. Dafür liegt immer eine Anfrage an `/live` bis zu 25 Sekunden beim
   Dienst. Den Ton erlaubt der Browser erst nach dem ersten Klick auf der Seite.
-- Es läuft höchstens eine Uhr. „Anrufen“ und die Fernwartung in der Meldung starten sie, „Erledigt“ trägt ihre Minuten ein, auch
+- Bei jedem Betreuer läuft höchstens eine Uhr. „Anrufen“ und die Fernwartung in der Meldung starten sie, „Erledigt“ trägt ihre Minuten ein, auch
   vom Empfänger aus. „Nur speichern“ lässt sie weiterlaufen, außer die Minuten wurden von Hand geändert.
+- Zeiten, Uhr und Verlauf gehören dem Betreuer, der angemeldet ist. Arbeiten zwei an derselben Meldung, hat jeder seine Uhr, und
+  beim Erledigen bekommt jeder seine Zeit. Was an einem Empfänger geschieht, zählt für den Betreuer, dem er in der Verwaltung
+  zugeordnet ist. Wer es war, steht in Verlauf und Zeitlisten nur dabei, wenn es jemand anderes war. Am Telefon bestätigt niemand.
+- Ein Termin gehört dem Betreuer, der ihn anlegt. Ab zwei Betreuern lässt sich im Formular ein anderer wählen. Erinnert und vor
+  Überschneidungen gewarnt wird jeder nur bei seinen eigenen und bei Terminen ohne Betreuer. Die Wochenansicht zeigt alle.
 - Selbst notierte Meldungen lösen keinen Anruf aus, der Kunde sieht sie nicht, und sie zählen nicht zur Reaktionszeit.
 - Unter „Einfügen“ über der Notiz stehen auch Notizen erledigter Meldungen mit ähnlichem Problem, von allen Kunden. Verglichen werden
   die Wörter des Meldungstextes. Sie verschwinden mit der jeweiligen Meldung.
 - Textbausteine gehören zu keinem Kunden und bleiben, wenn einer gelöscht wird. Kundennamen und Kennwörter gehören nicht hinein.
 - Der Browser führt nur Skripte von diesem Server aus, fremde sperrt die Richtlinie (CSP). Außer Live-Ansicht, Ton, Strg+K, dem
   Einfügen von Textbausteinen und den Diagrammen geht alles auch ohne Skript. Unter jedem Diagramm stehen die Zahlen als Tabelle.
+
+## Anbindung an andere Programme
+
+Fremde Programme wie das Plugin in [workDiary](https://github.com/Daniel-Jorg-Schuppelius/workDiary) holen selbst ab. Der Dienst baut
+nie eine Verbindung nach außen auf. Jede Anbindung bekommt in der Verwaltung unter „Anbindungen“ einen eigenen Schlüssel, der sich
+sperren und löschen lässt. Er gilt nur unter `/api/v1/anbindung` und kommt wie bei den anderen Zugängen als `Authorization: Bearer …`.
+
+| Aufruf | Zweck |
+|---|---|
+| `GET /betreuer` | Nummer, Name und E-Mail-Adresse jedes Betreuers, zum Zuordnen der Benutzer |
+| `GET /kunden` | Alle Kunden mit Stammdaten, `fremdId`, `projekt` und weiteren Ansprechpartnern (`personen`) |
+| `POST /kunden` | Kunden anlegen, den es im anderen Programm schon gibt. Einen Kundencode bekommt er in der Webübersicht |
+| `PUT /kunden/{id}` | Stammdaten, `fremdId` und `projekt` setzen. Was fehlt, wird geleert; nur die Notiz bleibt |
+| `GET /zeiten?seit={stand}` | Alle Zeiten, die sich seit dem Stand geändert haben, höchstens 500 je Antwort |
+| `POST /zeiten/uebernommen` | `{"kennungen": ["…"]}`: Diese Zeiten hat das andere Programm. In der Liste steht dann „Übernommen“ |
+| `GET /meldungen?seit={stand}` | Verweise auf Meldungen: Kunde, Eingang, Dringlichkeit, Stand und Adresse in der Webübersicht |
+| `GET /termine?seit={stand}` | Termine aus SendHelp, die sich seit dem Stand geändert haben, mit Kunde, Betreuer, Titel und Notiz |
+| `GET /fremdtermine` | Was diese Anbindung selbst gebracht hat, zum Abgleichen |
+| `PUT /fremdtermine/{kennung}` | Termin des anderen Programms anlegen oder ersetzen: `betreuerId`, `kundeId`, `beginn`, `minuten`, `titel`, `adresse` |
+| `DELETE /fremdtermine/{kennung}` | Ihn wieder wegnehmen |
+
+Antwort auf `GET /zeiten`, die zweite Zeit wurde gelöscht:
+
+```json
+{
+  "stand": 3,
+  "weitere": false,
+  "zeiten": [
+    { "kennung": "0ffe6bc4a1f143e6", "stand": 1, "geloescht": false, "kundeId": 1, "kunde": "Muster GmbH", "kundeFremdId": "wd-17",
+      "projekt": "P-0042", "betreuerId": 1, "betreuer": "Daniel", "betreuerMail": "daniel@example.org", "tag": "2027-01-07",
+      "beginn": "08:00", "minuten": 30, "wofuer": "Drucker", "meldungId": "4a47f401-f3ed-4c18-9ab7-7eb4823a912a",
+      "abgerechnetUm": null, "uebernommenUm": null },
+    { "kennung": "26d5741ac8d566c6", "stand": 3, "geloescht": true }
+  ]
+}
+```
+
+Bei gelöschten Einträgen stehen die übrigen Felder mit `null` da. Zeiten sind in UTC (`2027-01-11T09:00:00Z`), `tag` und `beginn`
+gelten beim Betreuer. Dringlichkeit und Status stehen wie in der übrigen Schnittstelle klein geschrieben, etwa `stoert` und `angekommen`.
+
+- **Abholen:** Der erste Abruf nennt keinen Stand und bekommt alles. Jede Antwort trägt `stand`; der nächste Abruf gibt ihn als `seit`
+  zurück. Bei `"weitere": true` gleich noch einmal fragen. Zeiten und Meldungen zählen ihren Stand getrennt.
+- **Zeiten:** `kennung` bleibt für immer dieselbe. Eine geänderte Zeit kommt mit neuem `stand` wieder, eine gelöschte ein Jahr lang
+  mit `"geloescht": true` und sonst leer. „Übernommen“ sperrt nichts, anders als „abgerechnet“. Zeiten, die mit ihrem Kunden oder
+  nach drei Jahren verschwinden, kommen nicht als gelöscht: Was abgerechnet ist, soll im anderen Programm bleiben.
+- **Kunden:** Ist `fremdId` gesetzt, führt das andere Programm die Stammdaten. Die Kundenakte zeigt das an. Änderungen dort
+  überschreibt der nächste Abgleich. Nennt eine Eingabe `personen`, ersetzt die Liste die weiteren Ansprechpartner; ohne sie bleiben
+  sie, wie sie sind. Die Aufgabe eines Ansprechpartners pflegt man in SendHelp: Fehlt sie in der Eingabe, bleibt die bisherige
+  desselben Namens.
+- **Meldungen:** Text, Notiz, Diagnose, Gespräch und Bild gibt es über diese Schnittstelle nicht, denn außerhalb gelten die
+  Löschfristen nicht. Gelöschte Meldungen kommen 30 Tage lang als gelöscht. In `adresse` steht die Einstellung `Adresse` davor.
+- **Termine:** Jeder Termin gehört dem Programm, in dem er angelegt wurde, und lässt sich nur dort ändern. So gibt es nie zwei
+  Fassungen. Termine aus SendHelp holt das andere Programm ab; jeder einer Reihe kommt einzeln. Abgesagte kommen ein Jahr lang als
+  gelöscht, auch die eines gelöschten Kunden. Was nach seiner Frist verschwindet, kommt nicht als gelöscht. Seine eigenen Termine
+  bringt das andere Programm selbst: Sie stehen in der Wochenansicht und im eigenen Tag, führen mit `adresse` dorthin zurück und
+  warnen beim Anlegen vor Überschneidungen. Ohne `betreuerId` gelten sie für alle. Mit der Anbindung verschwinden sie.
 
 ## Einstellungen des Dienstes
 

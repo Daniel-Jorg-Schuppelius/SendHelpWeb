@@ -68,22 +68,23 @@ public sealed record Leitstandansicht(
 
 /// <summary>Trägt zusammen, was die drei Spalten zeigen.</summary>
 public sealed class Leitstand(Meldungen meldungen, Kunden kunden, Zeiten zeiten, Uhren uhren, Bausteine bausteine, Termine termine, Ansicht ansicht) {
+    /// <param name="betreuer">Wer die Seite ansieht. Gezeigt wird seine Uhr.</param>
     /// <param name="id">Null nimmt die erste offene Meldung.</param>
     /// <param name="liste">"heute" für alles von heute. Sonst die Liste, in der die Meldung steht.</param>
     /// <param name="reiter">Welches Blatt der Meldung vorn liegt.</param>
     /// <returns>Null, wenn es die gewünschte Meldung nicht gibt.</returns>
-    public Leitstandansicht? Bauen(Guid? id, string? liste = null, string? reiter = null) {
+    public Leitstandansicht? Bauen(long betreuer, Guid? id, string? liste = null, string? reiter = null) {
         var (von, bis) = (ansicht.Tagesbeginn(ansicht.Heute), ansicht.Tagesbeginn(ansicht.Heute.AddDays(1)));
         var offene = meldungen.Liste(nurOffene: true);
         var heute = meldungen.Liste(nurOffene: false, zeitraum: (von, bis)).UnionBy(meldungen.ErledigtSeit(von, 50), z => z.Meldung.Id)
             .OrderByDescending(z => z.Meldung.EingegangenUm).ToList();
         var zeigtHeute = liste == "heute" || id is not null && !offene.Exists(z => z.Meldung.Id == id) && heute.Exists(z => z.Meldung.Id == id);
-        var einzeln = (id ?? (zeigtHeute ? heute : offene).FirstOrDefault()?.Meldung.Id) is { } gewaehlt ? Einzeln(gewaehlt, reiter) : null;
+        var einzeln = (id ?? (zeigtHeute ? heute : offene).FirstOrDefault()?.Meldung.Id) is { } gewaehlt ? Einzeln(gewaehlt, reiter, betreuer) : null;
         return id is not null && einzeln is null ? null
-            : new Leitstandansicht(offene, heute, zeigtHeute, [.. termine.Anstehend(bis).Where(t => ansicht.Terminstand(t).Art is not null)], einzeln, id is null);
+            : new Leitstandansicht(offene, heute, zeigtHeute, [.. termine.Anstehend(bis, betreuer).Where(t => ansicht.Terminstand(t).Art is not null)], einzeln, id is null);
     }
 
-    private Einzelansicht? Einzeln(Guid id, string? reiter) {
+    private Einzelansicht? Einzeln(Guid id, string? reiter, long betreuer) {
         if (meldungen.Einzelheiten(id) is not { } e || kunden.Lesen(e.KundeId) is not { } kunde) {
             return null;
         }
@@ -91,7 +92,7 @@ public sealed class Leitstand(Meldungen meldungen, Kunden kunden, Zeiten zeiten,
         var laufwerke = Kunden.Laufwerke(e.Diagnose);
         var eigene = bausteine.Liste();
         return new Einzelansicht(e, kunde, computer, e.Meldung.Zugaenge() is { Count: > 0 } zugaenge ? zugaenge : computer?.Zugaenge ?? [],
-            laufwerke.Count > 0 ? laufwerke : computer?.Laufwerke ?? [], meldungen.VomSelbenComputer(e, 6), zeiten.ZurMeldung(id), uhren.Stand(id)) {
+            laufwerke.Count > 0 ? laufwerke : computer?.Laufwerke ?? [], meldungen.VomSelbenComputer(e, 6), zeiten.ZurMeldung(id), uhren.Stand(id, betreuer)) {
             Termine = termine.ZumKunden(e.KundeId, jeReihe: true),
             Gespraech = meldungen.Gespraech(id),
             Gewuenscht = reiter,

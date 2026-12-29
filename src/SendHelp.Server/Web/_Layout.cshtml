@@ -26,7 +26,7 @@
     }
 </head>
 @if (angemeldet) {
-    var rahmen = Rahmenbau.Bauen();
+    var rahmen = Rahmenbau.Bauen(User.Betreuer());
     var wer = User.Identity!.Name ?? "";
     <body class="mit-leiste @(schmal ? "enge-leiste" : null)" data-marke="@rahmen.Marke">
         <header class="leiste">

@@ -19,6 +19,12 @@ public sealed record Terminformular(long? Id, long? KundeId, Guid? MeldungId, st
     public bool InReihe { get; init; }
     public bool Folgende { get; init; }
 
+    /// <summary>Wessen Termin es ist.</summary>
+    public long? BetreuerId { get; init; }
+
+    /// <summary>Zur Auswahl. Gezeigt wird sie erst ab zwei Betreuern.</summary>
+    public IReadOnlyList<Betreuerkonto> Betreuer { get; init; } = [];
+
     /// <summary>Leer, wenn der Kunde feststeht.</summary>
     public IReadOnlyList<Kunde> Kunden { get; init; } = [];
 

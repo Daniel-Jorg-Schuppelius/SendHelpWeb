@@ -9,10 +9,10 @@ public sealed class Live(Datenbank datenbank, IHostApplicationLifetime leben) {
     public static readonly TimeSpan Hoechstens = TimeSpan.FromSeconds(25);
     private static readonly TimeSpan Takt = TimeSpan.FromMilliseconds(500);
 
-    /// <summary>Ändert sich mit jeder Meldung, jedem Status und jedem Start und Halt der Uhr.</summary>
+    /// <summary>Ändert sich mit jeder Meldung, jedem Status und jedem Start und Halt einer Uhr.</summary>
     public string Marke() {
         using var db = datenbank.Oeffnen();
-        return db.Wert<string>("SELECT stand || '.' || COALESCE((SELECT seit FROM uhren WHERE seit IS NOT NULL), 0) FROM zaehler")!;
+        return db.Wert<string>("SELECT stand || '.' || (SELECT COUNT(*) || '.' || COALESCE(MAX(seit), 0) FROM uhren WHERE seit IS NOT NULL) FROM zaehler")!;
     }
 
     /// <returns>Die neue Marke. Nach Ablauf der Zeit auch die alte.</returns>

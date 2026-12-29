@@ -62,9 +62,9 @@
                 <form method="post" asp-page-handler="Datei">
                     <input type="hidden" name="monat" value="@monat">
                     <input type="hidden" name="kunde" value="@Model.Kunde">
-                    <button class="haupt" name="ids" value="@ids" disabled="@(Model.Mail is null)">Datei herunterladen</button>
+                    <button class="haupt" name="ids" value="@ids" disabled="@Model.MailFehlt">Datei herunterladen</button>
                 </form>
-                <p class="leise">@(Model.Mail is null ? "Dafür fehlt oben noch deine E-Mail-Adresse." : "In workDiary beim Datenimport „Projektzeiten“ wählen und die Datei hochladen. Zweimal einlesen schadet nicht, es entsteht nichts doppelt.")</p>
+                <p class="leise">@(Model.MailFehlt ? "Dafür fehlt oben noch deine E-Mail-Adresse." : "In workDiary beim Datenimport „Projektzeiten“ wählen und die Datei hochladen. Zweimal einlesen schadet nicht, es entsteht nichts doppelt.")</p>
                 <p class="leise">Kennt workDiary ein Projekt nicht, überspringt es die Zeile und legt sie in die Zuordnung. Trag dann hier das richtige Projekt ein und lies die Datei noch einmal ein.</p>
             </section>
             <section class="karte">
