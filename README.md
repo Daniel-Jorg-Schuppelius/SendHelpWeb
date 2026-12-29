@@ -54,6 +54,8 @@ Unter Actions lässt sich der Ablauf auch von Hand starten, dann entsteht kein R
 
 Die Versionen von SendHelp, SendHelpWeb und GetHelp zählen unabhängig voneinander.
 
+Jeder Pull Request und jeder Stand von `main` wird auf GitHub getestet (`.github/workflows/ci.yml`), unter Linux und unter Windows.
+
 ## Verwalten
 
 ```powershell
