@@ -15,6 +15,7 @@ public static class Verwaltung {
         sendhelp-server testmail                   Schickt jetzt eine E-Mail
         sendhelp-server empfaenger-anlegen <Name>  Empfänger anlegen, zeigt den Schlüssel
         sendhelp-server empfaenger-sperren <Name>
+        sendhelp-server anbindung-anlegen <Name>   Anderes Programm anbinden, etwa workDiary: zeigt den Schlüssel
         sendhelp-server betreuer-anlegen <Name>    Zugang zur Webübersicht anlegen
         sendhelp-server betreuer-zuruecksetzen <Name>  Neues Kennwort und neuer Einmalcode
         sendhelp-server arbeitsplaetze             Angemeldete Arbeitsplätze auflisten
@@ -27,6 +28,7 @@ public static class Verwaltung {
         var kundencodes = dienste.GetRequiredService<Kundencodes>();
         var arbeitsplaetze = dienste.GetRequiredService<Arbeitsplaetze>();
         var empfaenger = dienste.GetRequiredService<Empfaengerzugaenge>();
+        var anbindungen = dienste.GetRequiredService<Anbindungen>();
         var loeschung = dienste.GetRequiredService<Zugangsloeschung>();
         var anmeldung = dienste.GetRequiredService<Anmeldung>();
         try {
@@ -52,6 +54,9 @@ public static class Verwaltung {
                     return Geloescht(loeschung.KundeLoeschen(name.Trim()) is not null, loeschung, ausgabe);
                 case ["empfaenger-anlegen", var name] when Brauchbar(name):
                     ausgabe.WriteLine($"Schlüssel (wird nur jetzt angezeigt): {empfaenger.Anlegen(name.Trim())}");
+                    return 0;
+                case ["anbindung-anlegen", var name] when Brauchbar(name):
+                    ausgabe.WriteLine($"Schlüssel (wird nur jetzt angezeigt): {anbindungen.Anlegen(name.Trim())}");
                     return 0;
                 case ["empfaenger-sperren", var name]:
                     return Geaendert(empfaenger.Sperren(name.Trim()), "Gesperrt.", ausgabe);

@@ -261,6 +261,15 @@ public sealed class AnbindungTests : Webtest {
     }
 
     [Fact]
+    public async Task AufDemServerLegtEinBefehlDieAnbindungAn() {
+        using var ausgabe = new StringWriter();
+        Assert.Equal(0, Verwaltung.Ausfuehren(["anbindung-anlegen", "workDiary"], _dienst.Services, ausgabe));
+        using var plugin = _dienst.MitSchluessel(System.Text.RegularExpressions.Regex.Match(ausgabe.ToString(), "[0-9a-f]{64}").Value);
+        Assert.Equal(HttpStatusCode.OK, (await plugin.GetAsync($"{Weg}/zeiten")).StatusCode);
+        Assert.Equal(1, Verwaltung.Ausfuehren(["anbindung-anlegen", "workDiary"], _dienst.Services, ausgabe)); // Den Namen gibt es schon.
+    }
+
+    [Fact]
     public async Task AnbindungenEntstehenInDerVerwaltungNurMitEinmalcode() {
         await Angemeldet();
         _dienst.Uhr.Jetzt += TimeSpan.FromMinutes(1); // Der Code von der Anmeldung gilt nicht noch einmal.

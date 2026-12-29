@@ -63,7 +63,8 @@ dotnet run --project src/SendHelp.Server -- betreuer-anlegen "Daniel"
 dotnet run --project src/SendHelp.Server -- arbeitsplaetze
 ```
 
-Weitere Befehle: `code-anlegen "Muster GmbH" 1h|1d|1w`, `arbeitsplatz-sperren`, `empfaenger-sperren`, `betreuer-zuruecksetzen`.
+Weitere Befehle: `code-anlegen "Muster GmbH" 1h|1d|1w`, `arbeitsplatz-sperren`, `empfaenger-sperren`, `betreuer-zuruecksetzen`,
+`anbindung-anlegen "workDiary"`.
 Kundencode, Schlüssel und Kennwort werden nur einmal angezeigt; gespeichert ist nur der Hashwert.
 
 Endgültig löschen, etwa am Vertragsende. Ohne `ja` zeigen beide Befehle nur, was wegfällt:
