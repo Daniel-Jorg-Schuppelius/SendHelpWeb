@@ -2,7 +2,7 @@
 @model LoeschenModel
 @{
     ViewData["Title"] = Model.Titel;
-    ViewData["Bereich"] = Model.Zurueck == "/verwaltung" ? "verwaltung" : "kunden";
+    ViewData["Bereich"] = Model.Zurueck is "/verwaltung" or "/betreuer" ? "verwaltung" : "kunden";
 }
 <div class="kopf"><h1>@Model.Titel</h1></div>
 <div class="karte formular schmal">

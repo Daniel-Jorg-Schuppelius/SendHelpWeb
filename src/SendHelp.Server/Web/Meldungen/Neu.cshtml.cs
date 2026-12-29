@@ -34,9 +34,9 @@ public sealed class NeuModel(Kunden kunden, Meldungen meldungen, Uhren uhren) : 
             : rueckruf?.Length > Grenzen.Rueckrufnummer ? "Die Rückrufnummer ist zu lang."
             : null;
         if (Fehler is null) {
-            if (meldungen.SelbstAnlegen(ziel!.Value.Kunde, ziel.Value.Platz, Herkunft, Dringlichkeit, text!, rueckruf) is { } id) {
+            if (meldungen.SelbstAnlegen(ziel!.Value.Kunde, ziel.Value.Platz, Herkunft, Dringlichkeit, text!, rueckruf, User.Betreuer()) is { } id) {
                 if (uhrStarten) {
-                    uhren.Starten(id);
+                    uhren.Starten(id, User.Betreuer());
                 }
                 return RedirectToPage("/Meldungen/Meldung", new { id });
             }

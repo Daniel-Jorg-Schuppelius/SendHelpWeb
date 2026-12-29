@@ -4,7 +4,8 @@ using Microsoft.Data.Sqlite;
 
 namespace SendHelp.Server;
 
-public sealed record VerlaufZeile(DateTime Um, MeldungsStatus Status, Weg? Per);
+/// <param name="Betreuer">Wer es war, soweit bekannt. Am Telefon und bei Schritten des Kunden niemand.</param>
+public sealed record VerlaufZeile(DateTime Um, MeldungsStatus Status, Weg? Per, string? Betreuer = null);
 
 public sealed record MeldungEinzelheiten(
     BetreuerMeldung Meldung, string Rechner, string Benutzer, Diagnose? Diagnose, IReadOnlyList<VerlaufZeile> Verlauf,
@@ -75,7 +76,7 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
     /// </summary>
     /// <param name="platz">Null, wenn es um keinen bestimmten Computer geht.</param>
     /// <returns>Null, wenn es Kunde oder Computer nicht gibt.</returns>
-    public Guid? SelbstAnlegen(long kunde, long? platz, Herkunft herkunft, Dringlichkeit dringlichkeit, string text, string? rueckruf) {
+    public Guid? SelbstAnlegen(long kunde, long? platz, Herkunft herkunft, Dringlichkeit dringlichkeit, string text, string? rueckruf, long? betreuer = null) {
         using var db = datenbank.Oeffnen();
         using var tx = db.BeginTransaction();
         var jetzt = Jetzt.Millisekunden();
@@ -103,7 +104,7 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
             ("$rueckruf", string.IsNullOrWhiteSpace(rueckruf) ? null : rueckruf.Trim()), ("$status", nameof(MeldungsStatus.Gesehen)),
             ("$per", nameof(Weg.Pc)), ("$stand", NaechsterStand(db)), ("$herkunft", herkunft.ToString()));
         // Nicht "Angekommen": Das zählte auf die Grenze, ab der Meldungen des Kunden abgewiesen werden.
-        VerlaufSchreiben(db, id.ToString(), MeldungsStatus.Gesehen, Weg.Pc);
+        VerlaufSchreiben(db, id.ToString(), MeldungsStatus.Gesehen, Weg.Pc, betreuer);
         tx.Commit();
         return id;
     }
@@ -258,9 +259,9 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
 
     public MeldungEinzelheiten? Einzelheiten(Guid id) {
         using var db = datenbank.Oeffnen();
-        var verlauf = db.Zeilen("SELECT um, status, per FROM verlauf WHERE meldung_id = $id ORDER BY id",
+        var verlauf = db.Zeilen("SELECT v.um, v.status, v.per, b.name AS betreuer FROM verlauf v LEFT JOIN betreuer b ON b.id = v.betreuer_id WHERE v.meldung_id = $id ORDER BY v.id",
             z => new VerlaufZeile(z.Zeit("um"), Enum.Parse<MeldungsStatus>(z.Text("status")),
-                z.TextOderNull("per") is { } per ? Enum.Parse<Weg>(per) : null), ("$id", id.ToString()));
+                z.TextOderNull("per") is { } per ? Enum.Parse<Weg>(per) : null, z.TextOderNull("betreuer")), ("$id", id.ToString()));
         var alarm = db.Zeilen("SELECT anrufe, letzter_um, mail_um FROM alarme WHERE meldung_id = $id",
             z => (Anrufe: z.GetInt32(0), Letzter: z.ZeitOderNull("letzter_um"), Mail: z.ZeitOderNull("mail_um")), ("$id", id.ToString())).FirstOrDefault();
         // Nur hier die ganze Diagnose. Die Spalten für die Listen enthalten bloß ihre Kurzfassung.
@@ -294,7 +295,8 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
         return bild.Count > 0 ? bild[0] : null;
     }
 
-    public BetreuerMeldung StatusSetzen(Guid id, MeldungsStatus neu, DateTime? rueckrufUm, string? hinweis, Weg per) {
+    /// <param name="betreuer">Wer es war. Null am Telefon und bei einem Empfänger, der noch niemandem zugeordnet ist.</param>
+    public BetreuerMeldung StatusSetzen(Guid id, MeldungsStatus neu, DateTime? rueckrufUm, string? hinweis, Weg per, long? betreuer = null) {
         using var db = datenbank.Oeffnen();
         using var tx = db.BeginTransaction();
         var alt = BetreuerMeldungZu(db, id);
@@ -307,7 +309,7 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
             _ => false,
         };
         if (erlaubt) {
-            StatusSchreiben(db, id.ToString(), neu, per, rueckrufUm, hinweis);
+            StatusSchreiben(db, id.ToString(), neu, per, rueckrufUm, hinweis, betreuer);
         } else if (neu == MeldungsStatus.Gesehen && alt is { AntwortUm: not null, Status: not MeldungsStatus.Erledigt }) {
             // Gemeint ist die Antwort des Kunden. Ein zugesagter Rückruf bleibt dabei stehen.
             AntwortenGelesen(db, id.ToString());
@@ -327,11 +329,11 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
     /// Zeigt dem Kunden einen Termin oder dessen Absage in seiner Meldung. Damit ist sie beantwortet und ein zugesagter
     /// Rückruf eingelöst. Erledigtes bleibt, wie es ist.
     /// </summary>
-    public void TerminMitteilen(Guid id, string hinweis) {
+    public void TerminMitteilen(Guid id, string hinweis, long? betreuer = null) {
         using var db = datenbank.Oeffnen();
         using var tx = db.BeginTransaction();
         if (BetreuerMeldungZu(db, id).Status != MeldungsStatus.Erledigt) {
-            StatusSchreiben(db, id.ToString(), MeldungsStatus.Gesehen, Weg.Pc, null, hinweis);
+            StatusSchreiben(db, id.ToString(), MeldungsStatus.Gesehen, Weg.Pc, null, hinweis, betreuer);
         }
         tx.Commit();
     }
@@ -362,7 +364,7 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
     }
 
     private void StatusSchreiben(
-        SqliteConnection db, string id, MeldungsStatus status, Weg? per, DateTime? rueckrufUm, string? hinweis) {
+        SqliteConnection db, string id, MeldungsStatus status, Weg? per, DateTime? rueckrufUm, string? hinweis, long? betreuer = null) {
         db.Ausfuehren("""
             UPDATE meldungen SET status = $status, status_um = $jetzt, bestaetigt_per = $per,
                 rueckruf_um = $rueckruf, hinweis = $hinweis, stand = $stand WHERE id = $id
@@ -370,7 +372,7 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
             ("$id", id), ("$status", status.ToString()), ("$jetzt", Jetzt.Millisekunden()), ("$per", per?.ToString()),
             ("$rueckruf", rueckrufUm?.Millisekunden()), ("$hinweis", string.IsNullOrWhiteSpace(hinweis) ? null : hinweis.Trim()),
             ("$stand", NaechsterStand(db)));
-        VerlaufSchreiben(db, id, status, per);
+        VerlaufSchreiben(db, id, status, per, betreuer);
         // Das Bild hilft nur beim Beheben. Danach braucht es niemand mehr.
         if (status == MeldungsStatus.Erledigt) {
             db.Ausfuehren("DELETE FROM screenshots WHERE meldung_id = $id", ("$id", id));
@@ -381,9 +383,9 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
         }
     }
 
-    private void VerlaufSchreiben(SqliteConnection db, string id, MeldungsStatus status, Weg? per) =>
-        db.Ausfuehren("INSERT INTO verlauf (meldung_id, um, status, per) VALUES ($id, $um, $status, $per)",
-            ("$id", id), ("$um", Jetzt.Millisekunden()), ("$status", status.ToString()), ("$per", per?.ToString()));
+    private void VerlaufSchreiben(SqliteConnection db, string id, MeldungsStatus status, Weg? per, long? betreuer = null) =>
+        db.Ausfuehren("INSERT INTO verlauf (meldung_id, um, status, per, betreuer_id) VALUES ($id, $um, $status, $per, $wer)",
+            ("$id", id), ("$um", Jetzt.Millisekunden()), ("$status", status.ToString()), ("$per", per?.ToString()), ("$wer", betreuer));
 
     private static long NaechsterStand(SqliteConnection db) =>
         db.Wert<long>("UPDATE zaehler SET stand = stand + 1 RETURNING stand");

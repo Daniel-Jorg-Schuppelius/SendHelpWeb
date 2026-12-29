@@ -28,10 +28,11 @@ public sealed class Sitzung(
         if (Request.Path.StartsWithSegments("/api") || Lesen(Context) is not { Length: > 0 } sitzung) {
             return Task.FromResult(AuthenticateResult.NoResult());
         }
-        if (anmeldung.BetreuerZu(sitzung) is not { } name) {
+        if (anmeldung.BetreuerZu(sitzung) is not { } konto) {
             return Task.FromResult(AuthenticateResult.Fail("Die Sitzung ist abgelaufen."));
         }
-        var wer = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, name)], Schema));
+        var wer = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, konto.Name),
+            new Claim(ClaimTypes.NameIdentifier, konto.Id.ToString(System.Globalization.CultureInfo.InvariantCulture))], Schema));
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(wer, Schema)));
     }
 
@@ -40,4 +41,10 @@ public sealed class Sitzung(
         Response.Redirect("/anmelden" + QueryString.Create("zurueck", ziel));
         return Task.CompletedTask;
     }
+}
+
+public static class Angemeldeter {
+    /// <summary>Nummer des angemeldeten Betreuers. Ihm gehört, was auf der Seite geschieht.</summary>
+    public static long Betreuer(this ClaimsPrincipal wer) =>
+        long.Parse(wer.FindFirstValue(ClaimTypes.NameIdentifier)!, System.Globalization.CultureInfo.InvariantCulture);
 }

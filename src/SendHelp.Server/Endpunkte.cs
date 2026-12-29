@@ -8,6 +8,7 @@ namespace SendHelp.Server;
 public static class Endpunkte {
     public const string RegistrierungsGrenze = "registrierung";
     private const string PlatzMerker = "Arbeitsplatz";
+    private const string EmpfaengerMerker = "Empfaenger";
 
     public static void Einrichten(WebApplication app) {
         app.MapGet("/health", () => Results.Json(new { status = "ok" }));
@@ -53,14 +54,13 @@ public static class Endpunkte {
 
         var betreuer = api.MapGroup("/betreuer").AddEndpointFilter(async (kontext, weiter) => {
             var http = kontext.HttpContext;
-            return http.RequestServices.GetRequiredService<Empfaengerzugaenge>().MeldetSich(Bearer(http))
-                ? await weiter(kontext)
-                : throw UngueltigerSchluessel();
+            http.Items[EmpfaengerMerker] = http.RequestServices.GetRequiredService<Empfaengerzugaenge>().MeldetSich(Bearer(http)) ?? throw UngueltigerSchluessel();
+            return await weiter(kontext);
         });
         betreuer.MapGet("/meldungen", (long? seit, Meldungen meldungen) => meldungen.Seit(Math.Max(0, seit ?? 0)));
-        betreuer.MapPost("/meldungen/{id:guid}/status", (Guid id, StatusAenderung a, Meldungen meldungen, Uhren uhren, TimeProvider uhr) => {
+        betreuer.MapPost("/meldungen/{id:guid}/status", (Guid id, StatusAenderung a, HttpContext http, Meldungen meldungen, Uhren uhren, TimeProvider uhr) => {
             Pruefen(a, uhr.GetUtcNow());
-            var geaendert = meldungen.StatusSetzen(id, a.Status!.Value, a.RueckrufUm?.UtcDateTime, a.Hinweis, Weg.Pc);
+            var geaendert = meldungen.StatusSetzen(id, a.Status!.Value, a.RueckrufUm?.UtcDateTime, a.Hinweis, Weg.Pc, Betreuer(http));
             if (a.Status == MeldungsStatus.Erledigt && meldungen.Einzelheiten(id) is { } e) {
                 uhren.Abrechnen(id, e.KundeId);
             }
@@ -69,8 +69,10 @@ public static class Endpunkte {
         betreuer.MapGet("/meldungen/{id:guid}/computer", (Guid id, Meldungen meldungen) => meldungen.Computer(id));
         betreuer.MapGet("/meldungen/{id:guid}/bild", (Guid id, Meldungen meldungen) =>
             meldungen.Bild(id) is { } bild ? Results.Bytes(bild.Daten, bild.Typ) : throw ApiFehler.Unbekannt());
-        betreuer.MapPost("/meldungen/{id:guid}/nachrichten", (Guid id, NeueNachricht n, Meldungen meldungen) =>
-            meldungen.Nachfragen(id, Kennung(n), Pflicht(n.Text, "text", Grenzen.Nachricht)));
+        betreuer.MapPost("/meldungen/{id:guid}/nachrichten", (Guid id, NeueNachricht n, HttpContext http, Meldungen meldungen) =>
+            meldungen.Nachfragen(id, Kennung(n), Pflicht(n.Text, "text", Grenzen.Nachricht), Betreuer(http)));
+
+        Anbindungsendpunkte.Einrichten(api);
     }
 
     private static Guid Kennung(NeueNachricht n) => n.Id == Guid.Empty ? throw ApiFehler.Ungueltig("id fehlt.") : n.Id;
@@ -108,7 +110,10 @@ public static class Endpunkte {
 
     private static Arbeitsplatz Platz(HttpContext http) => (Arbeitsplatz)http.Items[PlatzMerker]!;
 
-    private static ApiFehler UngueltigerSchluessel() => ApiFehler.KeinZugang("Der Schlüssel ist ungültig oder gesperrt.");
+    /// <summary>Für wen zählt, was dieser Empfänger tut.</summary>
+    private static long? Betreuer(HttpContext http) => ((Empfaenger)http.Items[EmpfaengerMerker]!).BetreuerId;
+
+    internal static ApiFehler UngueltigerSchluessel() => ApiFehler.KeinZugang("Der Schlüssel ist ungültig oder gesperrt.");
 
     /// <summary>Aus „GetHelp/0.12.0“. Alles andere gilt als unbekannt, damit kein fremder Text in der Übersicht landet.</summary>
     internal static string? Clientversion(string kennung) {
@@ -117,7 +122,7 @@ public static class Endpunkte {
             && Version.TryParse(kennung[anfang.Length..], out var v) && v is { Build: >= 0, Revision: < 0 } ? v.ToString() : null;
     }
 
-    private static string Bearer(HttpContext http) {
+    internal static string Bearer(HttpContext http) {
         const string anfang = "Bearer ";
         var kopf = http.Request.Headers.Authorization.ToString();
         return kopf.StartsWith(anfang, StringComparison.OrdinalIgnoreCase) ? kopf[anfang.Length..].Trim() : throw UngueltigerSchluessel();

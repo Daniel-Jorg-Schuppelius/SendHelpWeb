@@ -15,8 +15,11 @@
     // Blau ist nur der nächste sinnvolle Schritt.
     var neu = offen && m.Status == MeldungsStatus.Angekommen;
     var gelaufen = offen && Model.Uhr is { Minuten: > 0 } uhr ? uhr.Minuten : (int?)null;
-    var verlauf = e.Verlauf.Select(v => (v.Um, Text: v.Status == MeldungsStatus.Angekommen ? "Eingegangen"
-            : eigene && v.Status == MeldungsStatus.Gesehen ? "Von dir notiert" : Ansicht.Status(v.Status, v.Per))).ToList();
+    // Wer es war, steht nur dabei, wenn es jemand anderes war.
+    var verlauf = e.Verlauf.Select(v => (Zeile: v, Fremd: v.Betreuer is { } wer && wer != User.Identity!.Name ? wer : null))
+        .Select(v => (v.Zeile.Um, Text: v.Zeile.Status == MeldungsStatus.Angekommen ? "Eingegangen"
+            : eigene && v.Zeile.Status == MeldungsStatus.Gesehen ? (v.Fremd is null ? "Von dir notiert" : $"Von {v.Fremd} notiert")
+            : Ansicht.Status(v.Zeile.Status, v.Zeile.Per) + (v.Fremd is null ? "" : $" ({v.Fremd})"))).ToList();
     var laufzeit = Kunden.Laufzeit(e.Diagnose);
     if (e.LetzterAnruf is { } angerufen) {
         verlauf.Add((angerufen, $"Du wurdest angerufen, {e.Anrufe}-mal bisher"));
@@ -246,7 +249,7 @@
             @if (Model.Zeiten.Count > 0) {
                 <ul class="zeilen">
                     @foreach (var z in Model.Zeiten) {
-                        <li><span>@Ansicht.Datum(z.Tag), @Zeiten.Dauer(z.Minuten)<small>@z.Wofuer</small></span>
+                        <li><span>@Ansicht.Datum(z.Tag), @Zeiten.Dauer(z.Minuten)<small>@z.Wofuer@(z.Betreuer is { } wer && wer != User.Identity!.Name ? $" ({wer})" : "")</small></span>
                             <form method="post" asp-page="/Meldungen/Meldung" asp-page-handler="ZeitLoeschen" asp-route-id="@m.Id"><input type="hidden" name="zeit" value="@z.Id"><button class="still" aria-label="Eintrag vom @Ansicht.Datum(z.Tag) entfernen">Entfernen</button></form></li>
                     }
                 </ul>

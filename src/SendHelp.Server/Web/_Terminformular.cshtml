@@ -28,6 +28,13 @@
     </fieldset>
     <label>Worum geht es? (nur für dich) <input name="titel" value="@Model.Titel" maxlength="@Termine.TitelZeichen"></label>
     @if (ViewData["Kurz"] is not true) {
+        @if (Model.Betreuer.Count > 1) {
+            <label>Wer?
+                <select name="betreuer">
+                    @foreach (var b in Model.Betreuer) {<option value="@b.Id" selected="@(b.Id == Model.BetreuerId)">@b.Name</option>}
+                </select>
+            </label>
+        }
         <label>Notiz <textarea name="notiz" rows="3" maxlength="@KundenGrenzen.Notiz">@Model.Notiz</textarea></label>
         <div class="reihe">
             <label class="breit">Wiederholung

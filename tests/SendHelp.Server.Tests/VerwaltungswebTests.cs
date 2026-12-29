@@ -189,9 +189,9 @@ public sealed partial class VerwaltungswebTests : Webtest {
         var daten = await antwort.Content.ReadAsByteArrayAsync();
         Assert.Equal(Encoding.UTF8.GetPreamble(), daten[..3]);
         Assert.Equal("""
-            Datum;Kunde;Minuten;Stunden;Wofür
-            01.01.2027;"Muster";5;0,08;"Tür; Kabel"
-            31.01.2027;"Muster";90;1,50;"'=HYPERLINK(""x"")"
+            Datum;Kunde;Minuten;Stunden;Wofür;Betreuer
+            01.01.2027;"Muster";5;0,08;"Tür; Kabel";""
+            31.01.2027;"Muster";90;1,50;"'=HYPERLINK(""x"")";""
 
             """.ReplaceLineEndings("\r\n"), Encoding.UTF8.GetString(daten[3..]));
         Assert.Contains("\"Andere\"", await _browser.GetStringAsync("/zeiten.csv?monat=2027-01"), StringComparison.Ordinal);

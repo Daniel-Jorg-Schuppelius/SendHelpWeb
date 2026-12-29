@@ -10,7 +10,7 @@ public sealed partial class Meldungen {
 
     /// <summary>Wer nachfragt, hat die Meldung gelesen. Ein zugesagter Rückruf bleibt zugesagt.</summary>
     /// <param name="kennung">Dieselbe noch einmal zu senden, legt nichts Neues an.</param>
-    public BetreuerMeldung Nachfragen(Guid id, Guid kennung, string text) {
+    public BetreuerMeldung Nachfragen(Guid id, Guid kennung, string text, long? betreuer = null) {
         using var db = datenbank.Oeffnen();
         using var tx = db.BeginTransaction();
         var m = BetreuerMeldungZu(db, id);
@@ -25,7 +25,7 @@ public sealed partial class Meldungen {
         }
         NachrichtSchreiben(db, id, kennung, vomKunden: false, text);
         if (m.Status == MeldungsStatus.Angekommen || m is { Status: MeldungsStatus.Gesehen, BestaetigtPer: Weg.Telefon }) {
-            StatusSchreiben(db, id.ToString(), MeldungsStatus.Gesehen, Weg.Pc, null, m.Hinweis);
+            StatusSchreiben(db, id.ToString(), MeldungsStatus.Gesehen, Weg.Pc, null, m.Hinweis, betreuer);
         } else {
             AntwortenGelesen(db, id.ToString());
             NeuerStand(db, id);

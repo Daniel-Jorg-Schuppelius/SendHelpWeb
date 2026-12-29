@@ -128,18 +128,90 @@ public sealed partial class LeitstandTests : Webtest {
         await UhrSetzen(a, true); // Ein zweiter Klick beginnt nicht von vorn.
         Spaeter(2);
         await UhrSetzen(zweite.Id, true);
-        Assert.Equal(zweite.Id, uhren.Laufende()!.MeldungId);
+        Assert.Equal(zweite.Id, uhren.Laufende(1)!.MeldungId);
         Spaeter(30);
         await UhrSetzen(zweite.Id, false);
-        Assert.Null(uhren.Laufende());
+        Assert.Null(uhren.Laufende(1));
         Spaeter(60);
         await UhrSetzen(a, true);
         Spaeter(3);
-        Assert.Equal((15, true), (uhren.Stand(a)!.Minuten, uhren.Stand(a)!.Laeuft));
-        Assert.Equal((30, false), (uhren.Stand(zweite.Id)!.Minuten, uhren.Stand(zweite.Id)!.Laeuft));
+        Assert.Equal((15, true), (uhren.Stand(a, 1)!.Minuten, uhren.Stand(a, 1)!.Laeuft));
+        Assert.Equal((30, false), (uhren.Stand(zweite.Id, 1)!.Minuten, uhren.Stand(zweite.Id, 1)!.Laeuft));
         var seite = await Text("/kunden"); // Auf jeder Seite zu sehen.
         Assert.Contains("0:15:00", seite, StringComparison.Ordinal);
-        Assert.False(uhren.Starten(Guid.NewGuid()));
+        Assert.False(uhren.Starten(Guid.NewGuid(), 1));
+    }
+
+    [Fact]
+    public async Task JederBetreuerHatSeineUhrUndBekommtSeineZeit() {
+        var (platz, id) = await Meldung("Erste");
+        var andere = _dienst.Meldung(text: "Andere");
+        (await platz.Melden(andere)).EnsureSuccessStatusCode();
+        Dienst<Anmeldung>().Anlegen("Anna");
+        await Angemeldet();
+        var uhren = Dienst<Uhren>();
+        await UhrSetzen(id, true);
+        uhren.Starten(andere.Id, 2);
+        Spaeter(10);
+        uhren.Starten(id, 2); // Hält nur Annas andere Uhr an, nicht die von Daniel.
+        Spaeter(20);
+        Assert.Equal((30, 20, 10), (uhren.Stand(id, 1)!.Minuten, uhren.Stand(id, 2)!.Minuten, uhren.Stand(andere.Id, 2)!.Minuten));
+        Assert.Equal((true, true, false), (uhren.Stand(id, 1)!.Laeuft, uhren.Stand(id, 2)!.Laeuft, uhren.Stand(andere.Id, 2)!.Laeuft));
+        Assert.Contains("0:30:00", await Text("/kunden"), StringComparison.Ordinal); // In der Leiste steht die eigene.
+
+        await Absenden(_browser, $"/meldung/{id}", $"/meldung/{id}", ("status", "Erledigt"));
+        Assert.Equal([("Daniel", 30), ("Anna", 20)], Dienst<Zeiten>().ZurMeldung(id).OrderBy(z => z.BetreuerId).Select(z => (z.Betreuer!, z.Minuten)));
+        Assert.Empty(uhren.ZurMeldung(id));
+        Assert.Equal(10, uhren.Stand(andere.Id, 2)!.Minuten); // Die Uhr an der anderen Meldung bleibt.
+        Assert.Equal("Daniel", Dienst<Meldungen>().Einzelheiten(id)!.Verlauf[^1].Betreuer);
+        Assert.EndsWith(";\"Anna\"\r\n", System.Text.Encoding.UTF8.GetString(await _browser.GetByteArrayAsync("/zeiten.csv?offen=true")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WasAmEmpfaengerGeschiehtZaehltFuerSeinenBetreuer() {
+        var (platz, id) = await Meldung("Erste");
+        var zweite = _dienst.Meldung(text: "Zweite");
+        (await platz.Melden(zweite)).EnsureSuccessStatusCode();
+        var zugaenge = _dienst.Empfaengerzugaenge;
+        using var buero = _dienst.MitSchluessel(zugaenge.Anlegen("Büro", 1));
+        using var lager = _dienst.MitSchluessel(zugaenge.Anlegen("Lager"));
+        (await buero.Setzen(id, MeldungsStatus.Gesehen)).EnsureSuccessStatusCode();
+        (await lager.Setzen(zweite.Id, MeldungsStatus.Gesehen)).EnsureSuccessStatusCode();
+        Assert.Equal("Daniel", Dienst<Meldungen>().Einzelheiten(id)!.Verlauf[^1].Betreuer);
+        Assert.Null(Dienst<Meldungen>().Einzelheiten(zweite.Id)!.Verlauf[^1].Betreuer);
+
+        await Angemeldet();
+        Assert.Contains("noch niemandem zugeordnet", await Text("/verwaltung"), StringComparison.Ordinal);
+        await Absenden(_browser, "/verwaltung", "/verwaltung?handler=Zuordnen", ("id", "2"), ("betreuer", "1"));
+        Assert.All(zugaenge.Liste(), e => Assert.Equal("Daniel", e.Betreuer));
+        await Absenden(_browser, "/verwaltung", "/verwaltung?handler=Zuordnen", ("id", "2"), ("betreuer", "99")); // Den gibt es nicht.
+        Assert.All(zugaenge.Liste(), e => Assert.Equal("Daniel", e.Betreuer));
+        (await lager.Setzen(zweite.Id, MeldungsStatus.Erledigt)).EnsureSuccessStatusCode();
+        Assert.Equal("Daniel", Dienst<Meldungen>().Einzelheiten(zweite.Id)!.Verlauf[^1].Betreuer);
+
+        await Absenden(_browser, "/betreuer", "/betreuer?handler=Speichern", ("id", "1"), ("name", "Daniel"), ("mail", "quatsch"));
+        Assert.Null(Dienst<Anmeldung>().Lesen(1)!.Mail);
+        await Absenden(_browser, "/betreuer", "/betreuer?handler=Speichern", ("id", "1"), ("name", "Daniel"), ("mail", " daniel@example.org "));
+        Assert.Equal("daniel@example.org", Dienst<Anmeldung>().Lesen(1)!.Mail);
+    }
+
+    [Fact]
+    public async Task UebergabeNenntJeZeitDieAdresseIhresBetreuers() {
+        _dienst.Kundencodes.KundeAnlegen("Muster");
+        var anmeldung = Dienst<Anmeldung>();
+        anmeldung.Anlegen("Anna");
+        anmeldung.MailSetzen(2, "anna@example.org");
+        await Angemeldet();
+        var zeiten = Dienst<Zeiten>();
+        zeiten.Eintragen(1, null, new(2027, 1, 7), 30, "Anna", new TimeOnly(8, 0), 2);
+        zeiten.Eintragen(1, null, new(2027, 1, 7), 30, "Daniel", new TimeOnly(9, 0), 1);
+        zeiten.Eintragen(1, null, new(2027, 1, 7), 30, "Von früher", new TimeOnly(10, 0));
+        Assert.Contains("fehlt oben noch deine E-Mail-Adresse", await Text("/zeiten/uebergabe"), StringComparison.Ordinal);
+        var gespeichert = await Absenden(_browser, "/zeiten/uebergabe", "/zeiten/uebergabe?handler=Zuordnung", ("mail", "daniel@example.org"));
+        Assert.True(gespeichert.StatusCode == HttpStatusCode.Redirect, $"{gespeichert.StatusCode} {await gespeichert.Content.ReadAsStringAsync()}");
+        var datei = await (await Absenden(_browser, "/zeiten/uebergabe", "/zeiten/uebergabe?handler=Datei", ("ids", "1,2,3"))).Content.ReadAsStringAsync();
+        // Wo kein Betreuer steht, gilt die Adresse dessen, der die Datei holt.
+        Assert.Equal(["\"anna@example.org\"", "\"daniel@example.org\"", "\"daniel@example.org\""], datei.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(z => z.Split(';')[0]));
     }
 
     [Theory]
@@ -158,7 +230,7 @@ public sealed partial class LeitstandTests : Webtest {
         await Absenden(_browser, $"/meldung/{id}", $"/meldung/{id}?handler=Abschliessen",
             ("notiz", "Notiz"), ("minuten", minuten), ("ausUhr", ausUhr), ("erledigt", erledigt));
         Assert.Equal(eingetragen, Dienst<Zeiten>().ZurMeldung(id).Sum(z => z.Minuten));
-        Assert.Equal(uhrBleibt, Dienst<Uhren>().Stand(id) is not null);
+        Assert.Equal(uhrBleibt, Dienst<Uhren>().Stand(id, 1) is not null);
         Assert.Equal("Notiz", Dienst<Meldungen>().Einzelheiten(id)!.Notiz);
     }
 
@@ -205,15 +277,15 @@ public sealed partial class LeitstandTests : Webtest {
     [Fact]
     public async Task ImEmpfaengerErledigtTraegtDieGelaufeneZeitEin() {
         var (_, id) = await Meldung();
-        Dienst<Uhren>().Starten(id);
+        Dienst<Uhren>().Starten(id, 1);
         Spaeter(12);
         var empfaenger = _dienst.Empfaenger();
         for (var i = 0; i < 2; i++) { // Ein wiederholtes "Erledigt" trägt nichts doppelt ein.
             (await empfaenger.Setzen(id, MeldungsStatus.Erledigt)).EnsureSuccessStatusCode();
         }
         Assert.Equal(12, Assert.Single(Dienst<Zeiten>().ZurMeldung(id)).Minuten);
-        Assert.Null(Dienst<Uhren>().Laufende());
-        Assert.False(Dienst<Uhren>().Starten(id));
+        Assert.Null(Dienst<Uhren>().Laufende(1));
+        Assert.False(Dienst<Uhren>().Starten(id, 1));
     }
 
     [Fact]
@@ -222,7 +294,7 @@ public sealed partial class LeitstandTests : Webtest {
         await Angemeldet();
         Assert.Contains("PC-07, anna", await Text("/neu"), StringComparison.Ordinal);
         var id = await Notieren(("wo", "k1"), ("text", "Ruft wegen der Rechnung an"), ("herkunft", "Telefon"), ("dringlichkeit", "Arbeitsunfaehig"), ("uhrStarten", "true"));
-        Assert.Equal(id, Dienst<Uhren>().Laufende()!.MeldungId);
+        Assert.Equal(id, Dienst<Uhren>().Laufende(1)!.MeldungId);
         Assert.DoesNotContain(Dienst<Alarmspeicher>().Offene(), o => o.Id == id);
         var kunde = Dienst<Kunden>().Lesen(1)!;
         Assert.Equal((1, 2), (kunde.Computer, kunde.Offene));
@@ -300,7 +372,7 @@ public sealed partial class LeitstandTests : Webtest {
             return neu;
         }
         marke = await Nach(async () => (await platz.Melden(_dienst.Meldung())).EnsureSuccessStatusCode());
-        marke = await Nach(() => { Dienst<Uhren>().Starten(id); return Task.CompletedTask; });
-        await Nach(() => { Dienst<Uhren>().Anhalten(id); return Task.CompletedTask; });
+        marke = await Nach(() => { Dienst<Uhren>().Starten(id, 1); return Task.CompletedTask; });
+        await Nach(() => { Dienst<Uhren>().Anhalten(id, 1); return Task.CompletedTask; });
     }
 }
