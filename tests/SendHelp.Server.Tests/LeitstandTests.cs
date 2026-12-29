@@ -189,9 +189,9 @@ public sealed partial class LeitstandTests : Webtest {
         (await lager.Setzen(zweite.Id, MeldungsStatus.Erledigt)).EnsureSuccessStatusCode();
         Assert.Equal("Daniel", Dienst<Meldungen>().Einzelheiten(zweite.Id)!.Verlauf[^1].Betreuer);
 
-        await Absenden(_browser, "/verwaltung", "/verwaltung?handler=Mail", ("id", "1"), ("mail", "quatsch"));
+        await Absenden(_browser, "/betreuer", "/betreuer?handler=Speichern", ("id", "1"), ("name", "Daniel"), ("mail", "quatsch"));
         Assert.Null(Dienst<Anmeldung>().Lesen(1)!.Mail);
-        await Absenden(_browser, "/verwaltung", "/verwaltung?handler=Mail", ("id", "1"), ("mail", " daniel@example.org "));
+        await Absenden(_browser, "/betreuer", "/betreuer?handler=Speichern", ("id", "1"), ("name", "Daniel"), ("mail", " daniel@example.org "));
         Assert.Equal("daniel@example.org", Dienst<Anmeldung>().Lesen(1)!.Mail);
     }
 

@@ -65,7 +65,8 @@ dotnet run --project src/SendHelp.Server -- betreuer-anlegen "Daniel"
 dotnet run --project src/SendHelp.Server -- arbeitsplaetze
 ```
 
-Weitere Befehle: `code-anlegen "Muster GmbH" 1h|1d|1w`, `arbeitsplatz-sperren`, `empfaenger-sperren`, `betreuer-zuruecksetzen`.
+Weitere Befehle: `code-anlegen "Muster GmbH" 1h|1d|1w`, `arbeitsplatz-sperren`, `empfaenger-sperren`, `betreuer-zuruecksetzen`,
+`anbindung-anlegen "workDiary"`.
 Kundencode, Schlüssel und Kennwort werden nur einmal angezeigt; gespeichert ist nur der Hashwert.
 
 Endgültig löschen, etwa am Vertragsende. Ohne `ja` zeigen beide Befehle nur, was wegfällt:
@@ -85,6 +86,9 @@ Authenticator-App. Beides ist zum Anmelden nötig. Das Geheimnis liegt lesbar in
 die Einmalcodes damit nachrechnet. Eine Sitzung endet nach 12 Stunden, `betreuer-zuruecksetzen` beendet alle
 sofort. Nach zehn Fehlversuchen ist die Adresse für 15 Minuten gesperrt.
 
+Den ersten Betreuer legt der Befehl an, alle weiteren die Seite „Betreuer“ in der Verwaltung. Sie zeigt Kennwort
+und Geheimnis ebenfalls nur einmal.
+
 | Bereich | Inhalt |
 |---|---|
 | Übersicht | Startseite: was gerade drängt, die nächsten Aufgaben mit passendem Knopf, der heutige Tag, auffällige Computer, Meldungen je Woche und Stand der Dienste |
@@ -101,9 +105,10 @@ sofort. Nach zehn Fehlversuchen ist die Adresse für 15 Minuten gesperrt.
 | Textbausteine | Antworten an Kunden und Lösungen für die Notiz, in der Meldung mit einem Klick einzufügen; zu erreichen über Verwaltung und Meldung |
 | Servicezeiten | Tage, Uhrzeiten, Feiertage nach Bundesland, Urlaub, Hinweis für Kunden; zu erreichen über Verwaltung |
 | Zugriffe | Adressen, die den Dienst aufgerufen haben, mit Zugang, falschen Anmeldungen und einzelnen Anfragen; zu erreichen über Verwaltung |
-| Verwaltung | Empfänger, Anbindungen, Betreuer, Testanruf, Testmail, Stand der Sicherung |
+| Betreuer | Zugänge anlegen, Name und E-Mail-Adresse ändern, Zugang zurücksetzen, löschen; zu erreichen über Verwaltung |
+| Verwaltung | Empfänger, Anbindungen, Testanruf, Testmail, Stand der Sicherung |
 
-- Löschen und das Einrichten eines Empfängers verlangen einen frischen Einmalcode. Der von der Anmeldung gilt nicht noch einmal.
+- Löschen, das Einrichten eines Empfängers sowie das Anlegen und Zurücksetzen eines Betreuers verlangen einen frischen Einmalcode. Der von der Anmeldung gilt nicht noch einmal.
 - Angaben zu Computern stammen aus der letzten Meldung mit Diagnose und verschwinden mit ihr.
 - Die Reaktionszeit ist der Median und zählt nur Meldungen, die in der Servicezeit eingingen.
 - Der Vormonat zählt im Vergleich nur bis zum selben Tag.
@@ -157,7 +162,7 @@ sperren und löschen lässt. Er gilt nur unter `/api/v1/anbindung` und kommt wie
 | Aufruf | Zweck |
 |---|---|
 | `GET /betreuer` | Nummer, Name und E-Mail-Adresse jedes Betreuers, zum Zuordnen der Benutzer |
-| `GET /kunden` | Alle Kunden mit Stammdaten, `fremdId` und `projekt` |
+| `GET /kunden` | Alle Kunden mit Stammdaten, `fremdId`, `projekt` und weiteren Ansprechpartnern (`personen`) |
 | `POST /kunden` | Kunden anlegen, den es im anderen Programm schon gibt. Einen Kundencode bekommt er in der Webübersicht |
 | `PUT /kunden/{id}` | Stammdaten, `fremdId` und `projekt` setzen. Was fehlt, wird geleert; nur die Notiz bleibt |
 | `GET /zeiten?seit={stand}` | Alle Zeiten, die sich seit dem Stand geändert haben, höchstens 500 je Antwort |
@@ -193,7 +198,9 @@ gelten beim Betreuer. Dringlichkeit und Status stehen wie in der übrigen Schnit
   mit `"geloescht": true` und sonst leer. „Übernommen“ sperrt nichts, anders als „abgerechnet“. Zeiten, die mit ihrem Kunden oder
   nach drei Jahren verschwinden, kommen nicht als gelöscht: Was abgerechnet ist, soll im anderen Programm bleiben.
 - **Kunden:** Ist `fremdId` gesetzt, führt das andere Programm die Stammdaten. Die Kundenakte zeigt das an. Änderungen dort
-  überschreibt der nächste Abgleich.
+  überschreibt der nächste Abgleich. Nennt eine Eingabe `personen`, ersetzt die Liste die weiteren Ansprechpartner; ohne sie bleiben
+  sie, wie sie sind. Die Aufgabe eines Ansprechpartners pflegt man in SendHelp: Fehlt sie in der Eingabe, bleibt die bisherige
+  desselben Namens.
 - **Meldungen:** Text, Notiz, Diagnose, Gespräch und Bild gibt es über diese Schnittstelle nicht, denn außerhalb gelten die
   Löschfristen nicht. Gelöschte Meldungen kommen 30 Tage lang als gelöscht. In `adresse` steht die Einstellung `Adresse` davor.
 - **Termine:** Jeder Termin gehört dem Programm, in dem er angelegt wurde, und lässt sich nur dort ändern. So gibt es nie zwei
