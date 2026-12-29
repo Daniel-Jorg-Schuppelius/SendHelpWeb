@@ -137,6 +137,8 @@ sofort. Nach zehn Fehlversuchen ist die Adresse für 15 Minuten gesperrt.
 - Zeiten, Uhr und Verlauf gehören dem Betreuer, der angemeldet ist. Arbeiten zwei an derselben Meldung, hat jeder seine Uhr, und
   beim Erledigen bekommt jeder seine Zeit. Was an einem Empfänger geschieht, zählt für den Betreuer, dem er in der Verwaltung
   zugeordnet ist. Wer es war, steht in Verlauf und Zeitlisten nur dabei, wenn es jemand anderes war. Am Telefon bestätigt niemand.
+- Ein Termin gehört dem Betreuer, der ihn anlegt. Ab zwei Betreuern lässt sich im Formular ein anderer wählen. Erinnert und vor
+  Überschneidungen gewarnt wird jeder nur bei seinen eigenen und bei Terminen ohne Betreuer. Die Wochenansicht zeigt alle.
 - Selbst notierte Meldungen lösen keinen Anruf aus, der Kunde sieht sie nicht, und sie zählen nicht zur Reaktionszeit.
 - Unter „Einfügen“ über der Notiz stehen auch Notizen erledigter Meldungen mit ähnlichem Problem, von allen Kunden. Verglichen werden
   die Wörter des Meldungstextes. Sie verschwinden mit der jeweiligen Meldung.
@@ -159,6 +161,10 @@ sperren und löschen lässt. Er gilt nur unter `/api/v1/anbindung` und kommt wie
 | `GET /zeiten?seit={stand}` | Alle Zeiten, die sich seit dem Stand geändert haben, höchstens 500 je Antwort |
 | `POST /zeiten/uebernommen` | `{"kennungen": ["…"]}`: Diese Zeiten hat das andere Programm. In der Liste steht dann „Übernommen“ |
 | `GET /meldungen?seit={stand}` | Verweise auf Meldungen: Kunde, Eingang, Dringlichkeit, Stand und Adresse in der Webübersicht |
+| `GET /termine?seit={stand}` | Termine aus SendHelp, die sich seit dem Stand geändert haben, mit Kunde, Betreuer, Titel und Notiz |
+| `GET /fremdtermine` | Was diese Anbindung selbst gebracht hat, zum Abgleichen |
+| `PUT /fremdtermine/{kennung}` | Termin des anderen Programms anlegen oder ersetzen: `betreuerId`, `kundeId`, `beginn`, `minuten`, `titel`, `adresse` |
+| `DELETE /fremdtermine/{kennung}` | Ihn wieder wegnehmen |
 
 Antwort auf `GET /zeiten`, die zweite Zeit wurde gelöscht:
 
@@ -188,7 +194,11 @@ gelten beim Betreuer. Dringlichkeit und Status stehen wie in der übrigen Schnit
   überschreibt der nächste Abgleich.
 - **Meldungen:** Text, Notiz, Diagnose, Gespräch und Bild gibt es über diese Schnittstelle nicht, denn außerhalb gelten die
   Löschfristen nicht. Gelöschte Meldungen kommen 30 Tage lang als gelöscht. In `adresse` steht die Einstellung `Adresse` davor.
-- **Termine** kommen noch nicht vor.
+- **Termine:** Jeder Termin gehört dem Programm, in dem er angelegt wurde, und lässt sich nur dort ändern. So gibt es nie zwei
+  Fassungen. Termine aus SendHelp holt das andere Programm ab; jeder einer Reihe kommt einzeln. Abgesagte kommen ein Jahr lang als
+  gelöscht, auch die eines gelöschten Kunden. Was nach seiner Frist verschwindet, kommt nicht als gelöscht. Seine eigenen Termine
+  bringt das andere Programm selbst: Sie stehen in der Wochenansicht und im eigenen Tag, führen mit `adresse` dorthin zurück und
+  warnen beim Anlegen vor Überschneidungen. Ohne `betreuerId` gelten sie für alle. Mit der Anbindung verschwinden sie.
 
 ## Einstellungen des Dienstes
 

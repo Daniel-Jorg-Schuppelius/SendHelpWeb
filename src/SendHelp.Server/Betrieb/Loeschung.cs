@@ -99,7 +99,12 @@ public sealed class Loeschung(Datenbank datenbank, Loeschfristen fristen, Zugrif
             db.Ausfuehren("DELETE FROM zeiten_entfernt WHERE um <= $entfernt", Vor("$entfernt", Zeiten.EntferntMerken));
             var sitzungen = db.Ausfuehren("DELETE FROM sitzungen WHERE gueltig_bis <= $jetzt", ("$jetzt", jetzt.Millisekunden()));
             var zeiten = db.Ausfuehren("DELETE FROM zeiten WHERE tag <= $zeit", ("$zeit", Zeiten.Tagestext(DateOnly.FromDateTime(jetzt.AddDays(-fristen.Zeit)))));
+            // Was nach seiner Frist verschwindet, soll ein angebundenes Programm behalten dürfen: ohne Löschhinweis.
+            var terminstand = db.Wert<long>("SELECT termine FROM zaehler");
             var termine = db.Ausfuehren("DELETE FROM termine WHERE beginn <= $termin", Vor("$termin", fristen.Termin));
+            db.Ausfuehren("DELETE FROM termine_entfernt WHERE stand > $stand", ("$stand", terminstand));
+            db.Ausfuehren("DELETE FROM termine_entfernt WHERE um <= $entfernt", Vor("$entfernt", Zeiten.EntferntMerken));
+            db.Ausfuehren("DELETE FROM fremdtermine WHERE beginn <= $termin", Vor("$termin", fristen.Termin));
             // Beendete Reihen, von denen kein Termin mehr übrig ist.
             db.Ausfuehren("DELETE FROM serien WHERE bis < $heute AND NOT EXISTS (SELECT 1 FROM termine t WHERE t.serie_id = serien.id)",
                 ("$heute", Zeiten.Tagestext(DateOnly.FromDateTime(jetzt))));

@@ -97,7 +97,7 @@ public sealed class Serien(Datenbank datenbank, Servicezeiten zeiten, TimeProvid
         if (takt == s.Takt && ort.Date == zeiten.Ortszeit(vorher).Date) {
             // Derselbe Rhythmus: Einzeln abgesagte bleiben abgesagt.
             db.Ausfuehren("""
-                UPDATE serien SET (minuten, art, titel, notiz) = (SELECT minuten, art, titel, notiz FROM termine WHERE id = $termin),
+                UPDATE serien SET (minuten, art, titel, notiz, betreuer_id) = (SELECT minuten, art, titel, notiz, betreuer_id FROM termine WHERE id = $termin),
                     beginn = $beginn, verschieben = $verschieben, bis = $bis WHERE id = $id
                 """, ("$termin", termin), ("$id", s.Id), ("$beginn", Ort(s.Beginn.Date + ort.TimeOfDay)), ("$verschieben", verschieben ? 1 : 0), ("$bis", Tagestext(bis)));
             s = Lesen(db, s.Id)!;
@@ -105,7 +105,7 @@ public sealed class Serien(Datenbank datenbank, Servicezeiten zeiten, TimeProvid
                          z => z.GetInt32(0), ("$id", s.Id), ("$nr", nr))) {
                 if (s.Um(folgende, zeiten) is { } um && (s.Bis is null || s.Tag(folgende) <= s.Bis)) {
                     db.Ausfuehren("""
-                        UPDATE termine SET beginn = $um, (minuten, art, titel, notiz) = (SELECT minuten, art, titel, notiz FROM serien WHERE id = $id)
+                        UPDATE termine SET beginn = $um, (minuten, art, titel, notiz, betreuer_id) = (SELECT minuten, art, titel, notiz, betreuer_id FROM serien WHERE id = $id)
                         WHERE serie_id = $id AND serie_nr = $nr
                         """, ("$id", s.Id), ("$nr", folgende), ("$um", um.Millisekunden()));
                 } else {
@@ -160,8 +160,8 @@ public sealed class Serien(Datenbank datenbank, Servicezeiten zeiten, TimeProvid
             return;
         }
         var id = db.Wert<long>("""
-            INSERT INTO serien (kunde_id, beginn, minuten, art, titel, notiz, takt, verschieben, bis, naechste)
-            SELECT kunde_id, $beginn, minuten, art, titel, notiz, $takt, $verschieben, $bis, 1 FROM termine WHERE id = $id RETURNING id
+            INSERT INTO serien (kunde_id, beginn, minuten, art, titel, notiz, takt, verschieben, bis, naechste, betreuer_id)
+            SELECT kunde_id, $beginn, minuten, art, titel, notiz, $takt, $verschieben, $bis, 1, betreuer_id FROM termine WHERE id = $id RETURNING id
             """, ("$id", termin), ("$beginn", Ort(zeiten.Ortszeit(beginn[0]))), ("$takt", takt.ToString()), ("$verschieben", verschieben ? 1 : 0), ("$bis", Tagestext(bis)));
         db.Ausfuehren("UPDATE termine SET serie_id = $serie, serie_nr = 0 WHERE id = $id", ("$serie", id), ("$id", termin));
         Eintragen(db, Lesen(db, id)!);
@@ -175,8 +175,8 @@ public sealed class Serien(Datenbank datenbank, Servicezeiten zeiten, TimeProvid
             // Vergangenes nachzutragen hülfe niemandem, es stünde nur als vergessen da.
             if (um is { } beginn && beginn > jetzt) {
                 db.Ausfuehren("""
-                    INSERT OR IGNORE INTO termine (kunde_id, beginn, minuten, art, titel, notiz, serie_id, serie_nr)
-                    SELECT kunde_id, $beginn, minuten, art, titel, notiz, id, $nr FROM serien WHERE id = $id
+                    INSERT OR IGNORE INTO termine (kunde_id, beginn, minuten, art, titel, notiz, serie_id, serie_nr, betreuer_id)
+                    SELECT kunde_id, $beginn, minuten, art, titel, notiz, id, $nr, betreuer_id FROM serien WHERE id = $id
                     """, ("$id", s.Id), ("$nr", nr), ("$beginn", beginn.Millisekunden()));
             }
         }

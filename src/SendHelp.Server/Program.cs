@@ -47,6 +47,7 @@ builder.Services.AddSingleton<Kunden>();
 builder.Services.AddSingleton<Zeiten>();
 builder.Services.AddSingleton<Uebergabe>();
 builder.Services.AddSingleton<Termine>();
+builder.Services.AddSingleton<Fremdtermine>();
 builder.Services.AddSingleton<Serien>();
 builder.Services.AddHostedService<Serienpflege>();
 builder.Services.AddSingleton<Uhren>();
