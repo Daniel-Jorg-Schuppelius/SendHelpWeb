@@ -1,0 +1,7 @@
+@* Schmale Liste in der Kundenakte und rechts neben einer Meldung. *@
+@model IReadOnlyList<Termin>
+<ul class="zeilen terminliste">
+    @foreach (var t in Model) {
+        <li><a href="/termin/@t.Id">@Ansicht.Terminzeit(t.Beginn)</a><span>@Ansicht.Terminarttext(t.Art)@(t.SerieId is null ? "" : ", wiederkehrend")@(t.Erledigt ? ", erledigt" : "")@if (t.Titel is not null) {<small>@t.Titel</small>}</span></li>
+    }
+</ul>

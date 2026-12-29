@@ -1,0 +1,339 @@
+using Microsoft.Data.Sqlite;
+
+namespace SendHelp.Server;
+
+/// <summary>
+/// Öffnet die SQLite-Datei und legt das Schema an. Zeiten stehen als Unix-Millisekunden in UTC.
+/// Neue Schemafassungen kommen als weiterer Eintrag ans Ende von <see cref="Schritte"/>; bestehende
+/// Einträge bleiben unverändert.
+/// </summary>
+public sealed class Datenbank {
+    private static readonly string[] Schritte = [
+        """
+        CREATE TABLE kunden (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE,
+            code_hash TEXT NOT NULL UNIQUE,
+            code_gueltig_bis INTEGER NOT NULL
+        );
+        CREATE TABLE arbeitsplaetze (
+            id INTEGER PRIMARY KEY,
+            kunde_id INTEGER NOT NULL REFERENCES kunden(id),
+            rechner TEXT NOT NULL,
+            benutzer TEXT NOT NULL,
+            schluessel_hash TEXT NOT NULL UNIQUE,
+            angelegt_um INTEGER NOT NULL,
+            zuletzt_um INTEGER NOT NULL,
+            gesperrt INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX arbeitsplaetze_kunde ON arbeitsplaetze(kunde_id);
+        CREATE TABLE empfaenger (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE,
+            schluessel_hash TEXT NOT NULL UNIQUE,
+            zuletzt_um INTEGER,
+            gesperrt INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE meldungen (
+            id TEXT PRIMARY KEY,
+            arbeitsplatz_id INTEGER NOT NULL REFERENCES arbeitsplaetze(id),
+            geschrieben_um INTEGER NOT NULL,
+            eingegangen_um INTEGER NOT NULL,
+            dringlichkeit TEXT NOT NULL,
+            text TEXT NOT NULL,
+            rueckruf TEXT,
+            diagnose TEXT,
+            abgleichnummer TEXT NOT NULL,
+            status TEXT NOT NULL,
+            status_um INTEGER NOT NULL,
+            bestaetigt_per TEXT,
+            rueckruf_um INTEGER,
+            hinweis TEXT,
+            stand INTEGER NOT NULL UNIQUE
+        );
+        CREATE INDEX meldungen_arbeitsplatz ON meldungen(arbeitsplatz_id);
+        CREATE TABLE screenshots (
+            meldung_id TEXT PRIMARY KEY REFERENCES meldungen(id) ON DELETE CASCADE,
+            typ TEXT NOT NULL,
+            daten BLOB NOT NULL
+        );
+        CREATE TABLE verlauf (
+            id INTEGER PRIMARY KEY,
+            meldung_id TEXT NOT NULL REFERENCES meldungen(id) ON DELETE CASCADE,
+            um INTEGER NOT NULL,
+            status TEXT NOT NULL,
+            per TEXT
+        );
+        CREATE INDEX verlauf_meldung ON verlauf(meldung_id);
+        CREATE INDEX verlauf_um ON verlauf(um);
+        CREATE TABLE zaehler (stand INTEGER NOT NULL);
+        INSERT INTO zaehler VALUES (0);
+        """,
+        """
+        CREATE TABLE betreuer (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE,
+            kennwort_hash TEXT NOT NULL,
+            totp_geheimnis BLOB NOT NULL,
+            totp_schritt INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE sitzungen (
+            schluessel_hash TEXT PRIMARY KEY,
+            betreuer_id INTEGER NOT NULL REFERENCES betreuer(id) ON DELETE CASCADE,
+            gueltig_bis INTEGER NOT NULL
+        );
+        """,
+        """
+        ALTER TABLE kunden ADD COLUMN ansage TEXT;
+        ALTER TABLE kunden ADD COLUMN nachts INTEGER NOT NULL DEFAULT 0;
+        CREATE TABLE alarme (
+            meldung_id TEXT PRIMARY KEY REFERENCES meldungen(id) ON DELETE CASCADE,
+            seit INTEGER NOT NULL,
+            anrufe INTEGER NOT NULL,
+            letzter_um INTEGER,
+            mail_um INTEGER
+        );
+        CREATE TABLE merker (name TEXT PRIMARY KEY, wert TEXT NOT NULL);
+        """,
+        // Gelöschte Meldungen, nur Id und Stand: damit sie auch aus der Liste laufender Empfänger verschwinden.
+        """
+        CREATE TABLE entfernt (
+            stand INTEGER PRIMARY KEY,
+            meldung_id TEXT NOT NULL,
+            um INTEGER NOT NULL
+        );
+        """,
+        // Kundenakte und Zeiterfassung. Zeiten überleben ihre Meldung, denn abgerechnet wird oft erst später.
+        """
+        ALTER TABLE kunden ADD COLUMN ansprechpartner TEXT;
+        ALTER TABLE kunden ADD COLUMN telefon TEXT;
+        ALTER TABLE kunden ADD COLUMN notiz TEXT;
+        ALTER TABLE meldungen ADD COLUMN notiz TEXT;
+        CREATE TABLE zeiten (
+            id INTEGER PRIMARY KEY,
+            kunde_id INTEGER NOT NULL REFERENCES kunden(id) ON DELETE CASCADE,
+            meldung_id TEXT REFERENCES meldungen(id) ON DELETE SET NULL,
+            tag TEXT NOT NULL,
+            minuten INTEGER NOT NULL,
+            wofuer TEXT
+        );
+        CREATE INDEX zeiten_kunde ON zeiten(kunde_id);
+        CREATE INDEX zeiten_meldung ON zeiten(meldung_id);
+        CREATE INDEX zeiten_tag ON zeiten(tag);
+        """,
+        // Mitlaufende Uhr und Meldungen, die der Betreuer selbst anlegt. Die ohne Computer hängen an einem internen
+        // Arbeitsplatz ohne Namen und Schlüssel, je Kunde höchstens einem.
+        """
+        ALTER TABLE arbeitsplaetze ADD COLUMN intern INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE meldungen ADD COLUMN herkunft TEXT;
+        CREATE TABLE uhren (
+            meldung_id TEXT PRIMARY KEY REFERENCES meldungen(id) ON DELETE CASCADE,
+            seit INTEGER,
+            summe INTEGER NOT NULL
+        );
+        """,
+        // Textbausteine. Sie gehören zu keinem Kunden und bleiben deshalb, wenn einer gelöscht wird.
+        """
+        CREATE TABLE bausteine (
+            id INTEGER PRIMARY KEY,
+            art TEXT NOT NULL,
+            titel TEXT NOT NULL,
+            text TEXT NOT NULL,
+            UNIQUE (art, titel)
+        );
+        """,
+        // Termine. Verschwindet ihre Meldung, bleiben sie beim Kunden stehen.
+        """
+        CREATE TABLE termine (
+            id INTEGER PRIMARY KEY,
+            kunde_id INTEGER NOT NULL REFERENCES kunden(id) ON DELETE CASCADE,
+            meldung_id TEXT REFERENCES meldungen(id) ON DELETE SET NULL,
+            beginn INTEGER NOT NULL,
+            minuten INTEGER NOT NULL,
+            art TEXT NOT NULL,
+            titel TEXT,
+            notiz TEXT,
+            mitgeteilt INTEGER NOT NULL DEFAULT 0,
+            erledigt INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX termine_kunde ON termine(kunde_id);
+        CREATE INDEX termine_meldung ON termine(meldung_id);
+        CREATE INDEX termine_beginn ON termine(beginn);
+        """,
+        // Rückfragen und Antworten. angekommen_um: beim Client gespeichert oder vom Betreuer gelesen.
+        """
+        CREATE TABLE nachrichten (
+            meldung_id TEXT NOT NULL REFERENCES meldungen(id) ON DELETE CASCADE,
+            nr INTEGER NOT NULL,
+            kennung TEXT NOT NULL,
+            um INTEGER NOT NULL,
+            vom_kunden INTEGER NOT NULL,
+            text TEXT NOT NULL,
+            angekommen_um INTEGER,
+            PRIMARY KEY (meldung_id, nr),
+            UNIQUE (meldung_id, kennung)
+        );
+        """,
+        "ALTER TABLE meldungen ADD COLUMN mail TEXT",
+        // Mehrere kurzlebige Kundencodes je Kunde. Beim Installieren wird einer gegen den dauerhaften Zugang des PCs getauscht,
+        // mit dem sich dort auch später noch neue Benutzer anmelden. Die alten Spalten bleiben, weil SQLite eine
+        // eindeutige Spalte nicht entfernen kann. Sie enthalten nur noch Zufall.
+        """
+        CREATE TABLE codes (
+            id INTEGER PRIMARY KEY,
+            kunde_id INTEGER NOT NULL REFERENCES kunden(id) ON DELETE CASCADE,
+            anfang TEXT NOT NULL,
+            hash TEXT NOT NULL UNIQUE,
+            gueltig_bis INTEGER NOT NULL
+        );
+        CREATE INDEX codes_kunde ON codes(kunde_id);
+        INSERT INTO codes (kunde_id, anfang, hash, gueltig_bis) SELECT id, '', code_hash, code_gueltig_bis FROM kunden;
+        UPDATE kunden SET code_hash = lower(hex(randomblob(32))), code_gueltig_bis = 0;
+        CREATE TABLE geraete (
+            id INTEGER PRIMARY KEY,
+            kunde_id INTEGER NOT NULL REFERENCES kunden(id) ON DELETE CASCADE,
+            code_id INTEGER REFERENCES codes(id) ON DELETE SET NULL,
+            rechner TEXT NOT NULL,
+            schluessel_hash TEXT NOT NULL UNIQUE,
+            angelegt_um INTEGER NOT NULL,
+            zuletzt_um INTEGER NOT NULL,
+            gesperrt INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX geraete_kunde ON geraete(kunde_id);
+        CREATE INDEX geraete_code ON geraete(code_id);
+        ALTER TABLE arbeitsplaetze ADD COLUMN geraet_id INTEGER REFERENCES geraete(id) ON DELETE SET NULL;
+        CREATE INDEX arbeitsplaetze_geraet ON arbeitsplaetze(geraet_id);
+        """,
+        // Anschrift, E-Mail und weitere Ansprechpartner. Abgerechnete Zeiten sind gegen Ändern geschützt.
+        """
+        ALTER TABLE kunden ADD COLUMN mail TEXT;
+        ALTER TABLE kunden ADD COLUMN anschrift TEXT;
+        CREATE TABLE ansprechpartner (
+            id INTEGER PRIMARY KEY,
+            kunde_id INTEGER NOT NULL REFERENCES kunden(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            aufgabe TEXT,
+            telefon TEXT,
+            mail TEXT
+        );
+        CREATE INDEX ansprechpartner_kunde ON ansprechpartner(kunde_id);
+        ALTER TABLE zeiten ADD COLUMN abgerechnet_um INTEGER;
+        """,
+        // Wiederkehrende Termine, Servicezeiten von der Webseite und Zeiten für workDiary. Nummern vergibt SQLite nach dem
+        // Löschen neu, deshalb braucht jede Zeit nach außen eine eigene Kennung.
+        """
+        CREATE TABLE serien (
+            id INTEGER PRIMARY KEY,
+            kunde_id INTEGER NOT NULL REFERENCES kunden(id) ON DELETE CASCADE,
+            beginn TEXT NOT NULL,
+            minuten INTEGER NOT NULL,
+            art TEXT NOT NULL,
+            titel TEXT,
+            notiz TEXT,
+            takt TEXT NOT NULL,
+            verschieben INTEGER NOT NULL,
+            bis TEXT,
+            naechste INTEGER NOT NULL
+        );
+        CREATE INDEX serien_kunde ON serien(kunde_id);
+        ALTER TABLE termine ADD COLUMN serie_id INTEGER REFERENCES serien(id) ON DELETE SET NULL;
+        ALTER TABLE termine ADD COLUMN serie_nr INTEGER;
+        CREATE UNIQUE INDEX termine_serie ON termine(serie_id, serie_nr);
+        CREATE TABLE einstellungen (name TEXT PRIMARY KEY, wert TEXT NOT NULL);
+        CREATE TABLE schliesszeiten (id INTEGER PRIMARY KEY, von TEXT NOT NULL, bis TEXT NOT NULL, name TEXT NOT NULL);
+        ALTER TABLE kunden ADD COLUMN projekt TEXT;
+        ALTER TABLE zeiten ADD COLUMN beginn TEXT;
+        ALTER TABLE zeiten ADD COLUMN kennung TEXT;
+        UPDATE zeiten SET kennung = lower(hex(randomblob(8)));
+        """,
+        // Welche Version von GetHelp der Benutzer zuletzt hatte. Bis 0.11 meldete der Client sie nicht.
+        "ALTER TABLE arbeitsplaetze ADD COLUMN version TEXT",
+    ];
+
+    private readonly string _verbindung;
+
+    public Datenbank(string pfad) {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(pfad))!);
+        // Fremdschlüssel prüft SQLite nur, wenn es jede Verbindung verlangt.
+        _verbindung = new SqliteConnectionStringBuilder { DataSource = pfad, ForeignKeys = true }.ToString();
+        Aktualisieren();
+    }
+
+    public SqliteConnection Oeffnen() {
+        var verbindung = new SqliteConnection(_verbindung);
+        verbindung.Open();
+        // Gelöschtes mit Nullen überschreiben. Sonst stünde es weiter lesbar in der Datei, bis der Platz neu belegt wird.
+        verbindung.Ausfuehren("PRAGMA secure_delete = ON");
+        return verbindung;
+    }
+
+    /// <summary>Gelöschtes steht zunächst noch im WAL. Erst das Zurückschreiben und Kürzen entfernt es.</summary>
+    /// <returns>Falsch, wenn gerade jemand liest. Der Dienst holt es dann beim stündlichen Löschen nach.</returns>
+    public bool WalLeeren() {
+        using var db = Oeffnen();
+        return db.Zeilen("PRAGMA wal_checkpoint(TRUNCATE)", z => z.GetInt32(0))[0] == 0;
+    }
+
+    private void Aktualisieren() {
+        using var db = Oeffnen();
+        // Mit WAL blockieren die häufigen Abfragen das Speichern einer Meldung nicht.
+        db.Ausfuehren("PRAGMA journal_mode = WAL");
+        using var tx = db.BeginTransaction();
+        var fassung = (int)db.Wert<long>("PRAGMA user_version");
+        if (fassung > Schritte.Length) {
+            throw new InvalidOperationException("Die Datenbank stammt von einer neueren Version des Dienstes.");
+        }
+        foreach (var schritt in Schritte.Skip(fassung)) {
+            db.Ausfuehren(schritt);
+        }
+        db.Ausfuehren($"PRAGMA user_version = {Schritte.Length}");
+        tx.Commit();
+    }
+}
+
+internal static class SqliteErweiterungen {
+    public static SqliteCommand Befehl(this SqliteConnection db, string sql, params (string Name, object? Wert)[] werte) {
+        var befehl = db.CreateCommand();
+#pragma warning disable CA2100 // Alle SQL-Texte sind fest im Code, Werte kommen nur als Parameter hinein.
+        befehl.CommandText = sql;
+#pragma warning restore CA2100
+        foreach (var (name, wert) in werte) {
+            befehl.Parameters.AddWithValue(name, wert ?? DBNull.Value);
+        }
+        return befehl;
+    }
+
+    public static int Ausfuehren(this SqliteConnection db, string sql, params (string Name, object? Wert)[] werte) {
+        using var befehl = db.Befehl(sql, werte);
+        return befehl.ExecuteNonQuery();
+    }
+
+    public static T? Wert<T>(this SqliteConnection db, string sql, params (string Name, object? Wert)[] werte) {
+        using var befehl = db.Befehl(sql, werte);
+        return befehl.ExecuteScalar() is T wert ? wert : default;
+    }
+
+    public static List<T> Zeilen<T>(
+        this SqliteConnection db, string sql, Func<SqliteDataReader, T> lesen, params (string Name, object? Wert)[] werte) {
+        using var befehl = db.Befehl(sql, werte);
+        using var zeilen = befehl.ExecuteReader();
+        var ergebnis = new List<T>();
+        while (zeilen.Read()) {
+            ergebnis.Add(lesen(zeilen));
+        }
+        return ergebnis;
+    }
+
+    public static long Millisekunden(this DateTime utc) => new DateTimeOffset(utc, TimeSpan.Zero).ToUnixTimeMilliseconds();
+
+    public static DateTime Zeit(this SqliteDataReader zeile, string spalte) =>
+        DateTimeOffset.FromUnixTimeMilliseconds(zeile.GetInt64(zeile.GetOrdinal(spalte))).UtcDateTime;
+
+    public static DateTime? ZeitOderNull(this SqliteDataReader zeile, string spalte) =>
+        zeile.IsDBNull(zeile.GetOrdinal(spalte)) ? null : zeile.Zeit(spalte);
+
+    public static string Text(this SqliteDataReader zeile, string spalte) => zeile.GetString(zeile.GetOrdinal(spalte));
+
+    public static string? TextOderNull(this SqliteDataReader zeile, string spalte) =>
+        zeile.IsDBNull(zeile.GetOrdinal(spalte)) ? null : zeile.Text(spalte);
+}

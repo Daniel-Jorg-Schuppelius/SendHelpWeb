@@ -1,0 +1,80 @@
+@page "/zugriffe"
+@model ZugriffeModel
+@{
+    ViewData["Title"] = "Zugriffe";
+    ViewData["Bereich"] = "verwaltung";
+    var tagwert = Model.Tag is { } gewaehlt ? Zeiten.Tagestext(gewaehlt) : ZugriffeModel.Alle;
+    string Um(DateTime um) => Model.Tag is null ? um.ToString("dd.MM. HH:mm", System.Globalization.CultureInfo.InvariantCulture) : um.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+    var zurueck = $"/zugriffe?tag={tagwert}" + (Model.Art is null ? "" : $"&art={Model.Art}");
+}
+@if (Model.Adresse is null) {
+    <p class="weg"><a href="/verwaltung">Verwaltung</a></p>
+    <div class="kopf"><h1>Zugriffe @(Model.Tag is { } am ? $"am {Ansicht.Datum(am)}" : "auf den Dienst")</h1></div>
+    <div class="filter">
+        <form method="get" action="/zugriffe" class="reihe" data-sofort>
+            <select name="tag" aria-label="Zeitraum">
+                <option value="@ZugriffeModel.Alle" selected="@(Model.Tag is null)">Alle vorhandenen Tage</option>
+                @foreach (var t in Model.Tage) {<option value="@Zeiten.Tagestext(t)" selected="@(t == Model.Tag)">@Ansicht.Wochentag(t), @Ansicht.Datum(t)</option>}
+            </select>
+            <select name="art" aria-label="Besucher">
+                <option value="">Alle Besucher</option>
+                <option value="zugang" selected="@(Model.Art == "zugang")">Mit Zugang</option>
+                <option value="abgewiesen" selected="@(Model.Art == "abgewiesen")">Ohne Zugang</option>
+            </select>
+            <button>Anzeigen</button>
+        </form>
+        @if (Model.Adressen > 0) {<p class="rechts">@(Model.Adressen == 1 ? "Eine Adresse" : $"{Model.Adressen} Adressen")@(Model.Adressen > ZugriffeModel.AdressenHoechstens ? $", gezeigt sind die letzten {ZugriffeModel.AdressenHoechstens}" : "")</p>}
+    </div>
+    @if (Model.ZuGross) {
+        <p class="leer">Das Protokoll ist gerade zu groß, um alle Tage auf einmal zu lesen. Bitte wähl einen einzelnen Tag.</p>
+    } else if (Model.Besucher.Count == 0) {
+        <p class="leer">Keine Zugriffe.</p>
+    } else {
+        <form method="post" action="/zugriffe" asp-antiforgery="true" class="karte rollbar">
+            <input type="hidden" name="tag" value="@tagwert">
+            <input type="hidden" name="art" value="@Model.Art">
+            <table class="daten stapel besucher">
+                <thead><tr><th scope="col">Adresse</th><th scope="col">Zugang</th><th scope="col" class="zahl">Anfragen</th><th scope="col" class="zahl">Abgewiesen</th><th scope="col" class="zahl">Fehlversuche</th><th scope="col" class="fest">Zuerst</th><th scope="col">Zuletzt</th><th scope="col"><span class="nur-vorlesen">Aktion</span></th></tr></thead>
+                <tbody>
+                    @foreach (var b in Model.Besucher) {
+                        <tr>
+                            <th scope="row" class="ziffern">@b.Adresse</th>
+                            <td data-name="Zugang">@(b.Zugang switch { Zugang.Webseite => "Webseite", Zugang.Programm => "GetHelp oder SendHelp", _ => "Keiner" })</td>
+                            <td data-name="Anfragen" class="zahl">@b.Anfragen</td>
+                            <td data-name="Abgewiesen" class="zahl">@b.Abgewiesen</td>
+                            <td data-name="Fehlversuche" class="zahl">@if (b.Fehlanmeldungen > 0) {<span class="marke stoert">@b.Fehlanmeldungen</span>} else {<text>0</text>}</td>
+                            <td data-name="Zuerst" class="fest">@Um(b.Zuerst)</td>
+                            <td data-name="Zuletzt" class="fest">@Um(b.Zuletzt)</td>
+                            <td class="zahl"><button name="adresse" value="@b.Adresse" aria-label="Zugriffe von @b.Adresse ansehen">Ansehen</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </form>
+    }
+    <p class="leise">„Webseite“ heißt: Von dieser Adresse hat sich jemand mit Kennwort und Einmalcode angemeldet oder war es schon. „GetHelp oder SendHelp“ heißt: Ein Programm hat sich mit gültigem Schlüssel oder Kundencode gemeldet. Alle anderen haben nur die Anmeldeseite oder gar nichts bekommen. „Fehlversuche“ sind Anmeldungen mit falschem Kennwort oder Code.</p>
+    <p class="leise">Jeder Eintrag verschwindet nach spätestens @Model.Frist Tagen. In den Sicherungen steht das Protokoll nicht.</p>
+} else {
+    <p class="weg"><a href="@zurueck">Zugriffe</a></p>
+    <div class="kopf"><h1 class="ziffern">@Model.Adresse</h1>
+        @if (Model.Tag is not null) {
+            <form method="post" action="/zugriffe" asp-antiforgery="true" class="rechts"><input type="hidden" name="tag" value="@ZugriffeModel.Alle"><button name="adresse" value="@Model.Adresse">Alle Tage durchsehen</button></form>
+        }
+    </div>
+    @if (Model.Besucher is [var b]) {
+        <p>@(Model.Tag is { } am ? $"Am {Ansicht.Datum(am)}" : "An allen vorhandenen Tagen"): @(b.Anfragen == 1 ? "eine Anfrage" : $"{b.Anfragen} Anfragen"), davon @b.Abgewiesen abgewiesen und @b.Fehlanmeldungen falsche Anmeldungen. Zuerst @Um(b.Zuerst), zuletzt @Um(b.Zuletzt).</p>
+        <div class="karte rollbar">
+            <table class="daten">
+                <thead><tr><th scope="col">Zeit</th><th scope="col">Anfrage</th><th scope="col">Ergebnis</th></tr></thead>
+                <tbody>
+                    @foreach (var z in Model.Zeilen) {
+                        <tr><td class="fest ziffern">@z.Um.ToString("dd.MM. HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)</td><td class="anfrage">@z.Methode @z.Pfad</td><td class="@(z.Fehlanmeldung ? "warnung" : null)">@ZugriffeModel.Ergebnis(z)</td></tr>
+                    }
+                </tbody>
+            </table>
+            @if (b.Anfragen > Model.Zeilen.Count) {<p class="leise">Gezeigt sind die letzten @Model.Zeilen.Count.</p>}
+        </div>
+    } else {
+        <p class="leer">@(Model.ZuGross ? "Das Protokoll ist gerade zu groß, um alle Tage auf einmal zu lesen." : "Von dieser Adresse gibt es hier keine Zugriffe.")</p>
+    }
+}

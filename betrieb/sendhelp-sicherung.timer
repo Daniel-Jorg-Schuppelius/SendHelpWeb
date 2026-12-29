@@ -1,0 +1,11 @@
+[Unit]
+Description=SendHelp jede Nacht sichern
+
+[Timer]
+# Vor dem Abschalten um 0 Uhr.
+OnCalendar=*-*-* 23:30
+# War der Server zu dieser Zeit aus, wird beim nächsten Start gesichert.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

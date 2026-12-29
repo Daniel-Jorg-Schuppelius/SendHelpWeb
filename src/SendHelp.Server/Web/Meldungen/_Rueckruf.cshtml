@@ -1,0 +1,29 @@
+@* Steht unter dem Textfeld, bei selbst notierten Meldungen oben neben den anderen Knöpfen. *@
+@model Einzelansicht
+@{
+    var eigene = Model.Einzelheiten.Herkunft is not null;
+}
+<details class="menue rueckrufmenue" open="@(Model.Fehler is not null && Model.Hinweis is not null)"><summary class="knopf">@Symbol.Zeichnen("telefon")@(eigene ? "Rückruf" : "Rückruf vereinbaren")</summary>
+    <form method="post" asp-page="/Meldungen/Meldung" asp-page-handler="" asp-route-id="@Model.Einzelheiten.Meldung.Id" id="antwort" class="flaeche formular">
+        <b>@(eigene ? "Rückruf vormerken" : "Rückruf zusagen")</b>
+        @if (!eigene) {
+            <details open="@(!string.IsNullOrEmpty(Model.Hinweis))">
+                <summary>Dem Kunden etwas dazu schreiben</summary>
+                <div class="textfeld">
+                    <label for="hinweis-rueckruf">Hinweis an den Kunden</label>
+                    <partial name="_Bausteine" model="Model.Antworten" />
+                    <textarea id="hinweis-rueckruf" name="hinweis" rows="2" maxlength="@Grenzen.Hinweis">@Model.Hinweis</textarea>
+                </div>
+            </details>
+        }
+        <div class="knoepfe">
+            <button name="wann" value="15">In 15 Min.</button>
+            <button name="wann" value="60">In 1 Std.</button>
+            <button name="wann" value="morgen">@Ansicht.NaechsterMorgenText()</button>
+        </div>
+        <div class="reihe">
+            <label class="breit">Andere Zeit <input type="datetime-local" name="rueckrufUm" value="@Ansicht.Rueckrufvorschlag()"></label>
+            <button name="status" value="Rueckruf">@(eigene ? "Vormerken" : "Zusagen")</button>
+        </div>
+    </form>
+</details>

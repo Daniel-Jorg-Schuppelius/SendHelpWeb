@@ -1,0 +1,33 @@
+@* Steht über jedem Blatt der Kundenakte, auch über den Einstellungen. *@
+@model Kundenkopf
+@{
+    var k = Model.Kunde;
+    var telefon = Ansicht.Telefonlink(k.Telefon);
+}
+<header class="aktenkopf">
+    <p class="brotkrumen"><a href="/kunden">Kunden</a><span>@k.Name</span></p>
+    <div class="titelzeile">
+        <span class="kuerzel gross" aria-hidden="true">@Ansicht.Kuerzel(k.Name)</span>
+        <div class="titel">
+            <h1>@k.Name</h1>
+            <p>
+                @if (k.Ansprechpartner is not null) {<span>@Symbol.Zeichnen("person")@k.Ansprechpartner</span>}
+                @if (k.Telefon is not null) {<span>@Symbol.Zeichnen("telefon")@if (telefon is not null) {<a href="@telefon">@k.Telefon</a>} else {@k.Telefon}</span>}
+                @if (k.Mail is not null) {<span>@Symbol.Zeichnen("mail")<a href="@Ansicht.Maillink(k.Mail)">@k.Mail</a></span>}
+                @if (k.Anschrift is not null) {<span>@Symbol.Zeichnen("ort")@string.Join(", ", k.Anschrift.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))</span>}
+                @if (k.Ansprechpartner is null && k.Telefon is null && k.Mail is null && k.Anschrift is null) {<a href="/kunden/@k.Id?reiter=kontakte">Kontakt eintragen</a>}
+            </p>
+        </div>
+        <div class="werkzeuge">
+            @if (telefon is not null) {<a class="knopf" href="@telefon">@Symbol.Zeichnen("telefon")Anrufen</a>}
+            <a class="knopf" href="/termin?kunde=@k.Id">@Symbol.Zeichnen("kalender")Termin</a>
+            <a class="knopf" href="/kunden/@k.Id?reiter=zeiten">@Symbol.Zeichnen("uhr")Zeit eintragen</a>
+            <a class="knopf" href="/neu?kunde=@k.Id">@Symbol.Zeichnen("plus")Meldung</a>
+        </div>
+    </div>
+    <nav class="blattreiter" aria-label="Kundenakte">
+        @foreach (var (name, titel, zahl) in Model.Blaetter) {
+            <a href="@Model.Adresse(name)" aria-current="@(name == Model.Reiter ? "page" : null)">@titel@if (zahl > 0) {<span>@zahl</span>}</a>
+        }
+    </nav>
+</header>

@@ -1,0 +1,8 @@
+@* Trägt Minuten ein, bei einer Meldung oder direkt beim Kunden. *@
+<form method="post" action="@(ViewData["Ziel"] as string ?? "?handler=Zeit")" asp-antiforgery="true" class="zeitformular">
+    <label>Minuten <input name="minuten" type="number" min="1" max="@Zeiten.MinutenHoechstens" required></label>
+    <label>Tag <input name="tag" type="date" value="@Ansicht.Heute.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)" max="@Ansicht.Heute.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)" required></label>
+    <label>Beginn (freiwillig) <input name="beginn" type="time"></label>
+    <label class="breit">Wofür (freiwillig, steht in der Liste) <input name="wofuer" maxlength="@Zeiten.WofuerZeichen"></label>
+    <button>Eintragen</button>
+</form>

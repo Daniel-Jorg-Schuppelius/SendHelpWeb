@@ -1,0 +1,56 @@
+@* Auf der eigenen Seite und als Menü in einer Meldung. *@
+@model Terminformular
+<form method="post" action="/termin/@Model.Id" asp-antiforgery="true" class="@(ViewData["Klasse"])">
+    <input type="hidden" name="meldung" value="@Model.MeldungId">
+    @if (Model.Trotzdem is not null) {
+        <input type="hidden" name="trotzdem" value="@Model.Trotzdem">
+    }
+    @if (Model.Kunden.Count > 0) {
+        <label>Kunde
+            <select name="kunde" required>
+                <option value="">Bitte wählen</option>
+                @foreach (var k in Model.Kunden) {<option value="@k.Id" selected="@(k.Id == Model.KundeId)">@k.Name</option>}
+            </select>
+        </label>
+    }
+    <div class="reihe">
+        <label class="breit">Beginn <input type="datetime-local" name="beginn" value="@Model.Beginn" required></label>
+        <label>Dauer
+            <select name="minuten">
+                @foreach (var d in Terminformular.Dauern) {<option value="@d" selected="@(d == Model.Minuten)">@(d < 60 ? $"{d} Min." : Zeiten.Dauer(d))</option>}
+            </select>
+        </label>
+    </div>
+    <fieldset><legend>Wie?</legend>
+        @foreach (var a in Enum.GetValues<Terminart>()) {
+            <label class="haken"><input type="radio" name="art" value="@a" checked="@(a == Model.Art)"> @Ansicht.Terminarttext(a)</label>
+        }
+    </fieldset>
+    <label>Worum geht es? (nur für dich) <input name="titel" value="@Model.Titel" maxlength="@Termine.TitelZeichen"></label>
+    @if (ViewData["Kurz"] is not true) {
+        <label>Notiz <textarea name="notiz" rows="3" maxlength="@KundenGrenzen.Notiz">@Model.Notiz</textarea></label>
+        <div class="reihe">
+            <label class="breit">Wiederholung
+                <select name="takt">
+                    <option value="">Keine</option>
+                    @foreach (var w in Enum.GetValues<Takt>()) {<option value="@w" selected="@(w == Model.Takt)">@Ansicht.Takttext(w)</option>}
+                </select>
+            </label>
+            <label>Letzter Tag (freiwillig) <input type="date" name="bis" value="@Model.Bis"></label>
+        </div>
+        <label class="haken"><input type="checkbox" name="verschieben" value="true" checked="@Model.Verschieben"> Wiederholungen an freien Tagen auf den nächsten Arbeitstag legen</label>
+        @if (Model.InReihe) {
+            <fieldset><legend>Die Änderung gilt für</legend>
+                <label class="haken"><input type="radio" name="folgende" value="false" checked="@(!Model.Folgende)"> nur diesen Termin</label>
+                <label class="haken"><input type="radio" name="folgende" value="true" checked="@Model.Folgende"> diesen und alle folgenden</label>
+            </fieldset>
+        }
+    }
+    @if (Model.Mitteilbar) {
+        <label class="haken"><input type="checkbox" name="mitteilen" value="true" checked="@Model.Mitteilen"> Dem Kunden in seiner Meldung anzeigen</label>
+    }
+    <div class="knoepfe">
+        <button class="@(ViewData["Kurz"] is true ? null : "haupt")">@(Model.Id is null ? "Termin anlegen" : "Speichern")</button>
+        @if (ViewData["Kurz"] is not true) {<a class="knopf" href="@(Model is { Id: null, MeldungId: { } m } ? $"/meldung/{m}" : "/termine")">Abbrechen</a>}
+    </div>
+</form>

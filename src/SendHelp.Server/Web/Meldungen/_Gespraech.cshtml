@@ -1,0 +1,28 @@
+@* Das einzige Feld für Nachrichten an den Kunden, darüber, was schon geschrieben wurde. Die Liste hat einen eigenen Stand, damit eine Antwort auch dann erscheint, wenn daneben gerade jemand tippt. *@
+@model Einzelansicht
+@{
+    var m = Model.Einzelheiten.Meldung;
+    var wer = Model.Einzelheiten.Benutzer is { Length: > 0 } benutzer ? benutzer : m.Kunde;
+    var offen = m.Status != MeldungsStatus.Erledigt;
+    var haengt = offen && Model.Gespraech.Any(g => !g.Nachricht.VomKunden && g.AngekommenUm is null && Ansicht.Jetzt - g.Nachricht.Um > TimeSpan.FromMinutes(1));
+}
+<div id="nachrichten" data-stand="@m.Id.ToString("N").@Model.Gespraech.Count.@Model.Gespraech.Count(g => g.AngekommenUm is null).@haengt.@offen">
+    <ol>
+        <li class="vom-kunden"><small>@wer, @Ansicht.Zeit(m.EingegangenUm), Meldung</small><span>@m.Text</span></li>
+        @foreach (var (n, angekommen) in Model.Gespraech) {
+            <li class="@(n.VomKunden ? "vom-kunden" : null) @(n.VomKunden && angekommen is null ? "ungelesen" : null)">
+                <small>@(n.VomKunden ? wer : "Du"), @Ansicht.Zeit(n.Um)@(n.VomKunden ? angekommen is null ? ", neu" : "" : angekommen is null ? ", noch nicht beim Kunden" : ", beim Kunden angekommen")</small><span>@n.Text</span></li>
+        }
+    </ol>
+    @if (haengt) {
+        <p class="leise">Der Computer des Kunden hat die Nachricht noch nicht abgeholt. Er ist aus, oder dort läuft ein Client vor Version 0.5.</p>
+    }
+    @if (m.AntwortUm is not null) {
+        <form method="post" asp-page="/Meldungen/Meldung" asp-page-handler="" asp-route-id="@m.Id" data-still><button name="status" value="Gesehen">Antwort gelesen</button></form>
+    }
+</div>
+@if (offen) {
+    <partial name="_Rueckfrage" model="Model" />
+} else {
+    <p class="eingabe leise">Die Meldung ist erledigt. Meldet der Kunde, dass das Problem noch besteht, geht sie wieder auf.</p>
+}

@@ -1,0 +1,8 @@
+@model Einmalig?
+@if (Model is not null) {
+    <div class="einmalig" role="status">
+        <b>@Model.Titel</b>
+        <code>@Model.Wert</code>
+        <span>@Model.Hinweis</span>
+    </div>
+}

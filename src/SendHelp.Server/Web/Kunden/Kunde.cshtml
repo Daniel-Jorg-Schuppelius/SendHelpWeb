@@ -1,0 +1,171 @@
+@page "/kunden/{id:long}"
+@model KundeModel
+@{
+    var k = Model.Kunde;
+    ViewData["Title"] = k.Name;
+    ViewData["Bereich"] = "kunden";
+    ViewData["Diagramme"] = Model.Reiter == Kundenkopf.Uebersicht;
+    var telefon = Ansicht.Telefonlink(k.Telefon);
+    var mail = Ansicht.Maillink(k.Mail);
+    var daten = Model.Eingabe ?? new Stammdaten(k.Name, k.Ansprechpartner, k.Telefon, k.Mail, k.Anschrift, k.Notiz);
+    var pcs = Model.Pcs;
+    var vormonat = Ansicht.Monatsname(Ansicht.Heute.AddMonths(-1));
+}
+<partial name="_Kundenkopf" model="Model.Kopf" />
+@if (Model.Fehler is not null) {
+    <p class="fehler" role="alert">@Model.Fehler</p>
+}
+@if (Model.Reiter == Kundenkopf.Uebersicht) {
+    <dl class="kennzahlen">
+        <div><dt>Offene Meldungen</dt><dd class="gross">@if (k.Offene > 0) {<a href="/meldungen?kunde=@k.Id">@k.Offene</a>} else {<text>0</text>}</dd><dd class="@(Model.Ueberfaellige > 0 ? "warnung" : null)">@(Model.Ueberfaellige == 0 ? "nichts überfällig" : Model.Ueberfaellige == 1 ? "1 Rückruf überfällig" : $"{Model.Ueberfaellige} Rückrufe überfällig")</dd></div>
+        <div><dt>Computer</dt><dd class="gross"><a href="@Model.Kopf.Adresse("computer")">@pcs.Count</a></dd><dd>@(pcs.Count(p => p.Any(c => c.Auffaellig.Count > 0)) is > 0 and var auffaellige ? $"{auffaellige} auffällig" : pcs.Count > 0 ? "nichts auffällig" : "noch keiner angemeldet")</dd></div>
+        <div><dt>Zeit im @Ansicht.Monatsname(Ansicht.Heute)</dt><dd class="gross">@Zeiten.Dauer(Model.Zeiten.Sum(z => z.Minuten))</dd><dd>@Zeiten.Dauer(Model.ZeitenVormonat.Sum(z => z.Minuten)) im @vormonat</dd></div>
+        <div><dt>Nicht abgerechnet</dt><dd class="gross"><a href="/zeiten?offen=true&amp;kunde=@k.Id">@Zeiten.Dauer(Model.NichtAbgerechnet)</a></dd><dd>@(Model.NichtAbgerechnetSeit is { } seit ? $"seit {Ansicht.Datum(seit)}" : "alles abgerechnet")</dd></div>
+    </dl>
+    <div class="akte">
+        <div class="haupt-spalten">
+            <section class="karte flaeche">
+                <div class="kartenkopf"><h2>Letzte Meldungen</h2><a href="@Model.Kopf.Adresse("meldungen")">@(Model.Kopf.Meldungen > KundeModel.Letzte ? $"Alle {Model.Kopf.Meldungen} zeigen" : "")</a></div>
+                @if (Model.Verlauf.Count == 0) {
+                    <p class="leer">Noch keine Meldungen.</p>
+                }
+                <partial name="_Meldungsliste" model="Model.Verlauf.Take(KundeModel.Letzte)" view-data='new ViewDataDictionary(ViewData) { ["Kurz"] = true }' />
+            </section>
+            <section class="karte">
+                <div class="kopf"><h2>Computer</h2>@if (pcs.Count > 4) {<a class="rechts" href="@Model.Kopf.Adresse("computer")">Alle @pcs.Count zeigen</a>}</div>
+                @* Auffällige zuerst, damit sie bei vielen Computern nicht unter den Tisch fallen. *@
+                <partial name="_Computerkarten" model="pcs.OrderByDescending(p => p.Any(c => c.Auffaellig.Count > 0)).Take(4)" />
+            </section>
+        </div>
+        <div class="neben-spalte">
+            <section class="karte">
+                <h2>Meldungen je Woche</h2>
+                @if (Model.JeWoche.All(p => p.Wert == 0)) {
+                    <p class="leer">In den letzten zwölf Wochen kam nichts.</p>
+                } else {
+                    @if (Model.JeWoche.Any(p => p.Dringend > 0)) {<p class="legende"><span class="dringend">kann nicht arbeiten</span><span>übrige</span></p>}
+                    @Diagramm.Zeichnen(Diagrammart.Saeulen, "Meldungen je Kalenderwoche", Model.JeWoche, w => $"{w}", flach: true)
+                }
+            </section>
+            <section class="karte">
+                <div class="kopf"><h2>Nächster Termin</h2><a class="rechts" href="@Model.Kopf.Adresse("termine")">Alle zeigen</a></div>
+                @if (Model.Termine.FirstOrDefault(t => !t.Erledigt) is { } t) {
+                    var tag = Ansicht.Tag(t.Beginn);
+                    <a class="kalenderblatt" href="/termin/@t.Id">
+                        <span><small>@Ansicht.Wochentag(tag)[..2].</small><b>@tag.Day</b></span>
+                        <span><b>@Ansicht.Terminarttext(t.Art), @Ansicht.Terminzeit(t.Beginn)</b><small>@t.Worum@(t.SerieId is null ? "" : t.Worum is null ? "Wiederkehrend" : ", wiederkehrend")</small></span>
+                    </a>
+                } else {
+                    <p class="leer">Keiner vereinbart. <a href="/termin?kunde=@k.Id">Termin anlegen</a></p>
+                }
+            </section>
+            <section class="karte">
+                <div class="kopf"><h2>Notiz</h2><a class="rechts" href="@Model.Kopf.Adresse("kontakte")">Ändern</a></div>
+                @if (k.Notiz is null) {<p class="leer">Noch nichts notiert.</p>} else {<p class="umbruch">@k.Notiz</p>}
+            </section>
+        </div>
+    </div>
+} else if (Model.Reiter == "meldungen") {
+    <section class="karte flaeche">
+        <div class="kartenkopf"><h2>Alle Meldungen, offene zuerst</h2><a href="/meldungen?alle=true&amp;kunde=@k.Id">Filtern und suchen</a></div>
+        @if (Model.Verlauf.Count == 0) {
+            <p class="leer">Noch keine Meldungen.</p>
+        }
+        <partial name="_Meldungsliste" model="Model.Verlauf" view-data='new ViewDataDictionary(ViewData) { ["Kurz"] = true }' />
+    </section>
+} else if (Model.Reiter == "computer") {
+    @if (pcs.Count == 0) {
+        <p>Einen Computer richtest du mit einem Kundencode ein. <a href="@Model.Kopf.Adresse(Kundenkopf.Einstellungen)">Code erzeugen</a></p>
+    }
+    <partial name="_Computerkarten" model="pcs" />
+} else if (Model.Reiter == "zeiten") {
+    <section class="karte mb-5">
+        <h2>Zeit ohne Meldung eintragen</h2>
+        <p class="leise">Etwa für einen Termin vor Ort.</p>
+        <partial name="_Zeitformular" />
+    </section>
+    <div class="nebeneinander">
+        @foreach (var (monat, zeiten) in new[] { (Ansicht.Heute, Model.Zeiten), (Ansicht.Heute.AddMonths(-1), Model.ZeitenVormonat) }) {
+            <section class="karte">
+                <div class="kopf"><h2>@Ansicht.Monat(monat)</h2><b class="rechts ziffern">@Zeiten.Dauer(zeiten.Sum(z => z.Minuten))</b></div>
+                @if (zeiten.Count == 0) {
+                    <p class="leer">Nichts eingetragen.</p>
+                }
+                <ul class="zeilen">
+                    @foreach (var z in zeiten.OrderByDescending(z => z.Tag)) {
+                        <li><div>@(z.Wofuer ?? "Ohne Angabe")<small>@Ansicht.Datum(z.Tag)@if (z.MeldungId is { } meldung) {<text>, </text><a href="/meldung/@meldung">zur Meldung</a>}</small></div>
+                            @if (z.AbgerechnetUm is not null) {<span class="marke gut">Abgerechnet</span>}
+                            <a class="ziffern" href="/zeit/@(z.Id)?zurueck=@Uri.EscapeDataString(Model.Kopf.Adresse("zeiten"))">@Zeiten.Dauer(z.Minuten)</a></li>
+                    }
+                </ul>
+            </section>
+        }
+    </div>
+    <p><a href="/zeiten?kunde=@k.Id">Alle Zeiten dieses Kunden</a></p>
+} else if (Model.Reiter == "termine") {
+    <section class="karte">
+        <div class="kopf"><h2>Termine</h2><a class="knopf rechts" href="/termin?kunde=@k.Id">@Symbol.Zeichnen("plus")Neuer Termin</a></div>
+        @if (Model.Termine.Count == 0) {
+            <p class="leer">Keine Termine.</p>
+        }
+        <partial name="_Terminliste" model="Model.Termine" />
+    </section>
+} else {
+    <div class="nebeneinander">
+        <section class="karte" id="kontakt">
+            <h2>Kontakt</h2>
+            <dl class="angaben">
+                @if (k.Ansprechpartner is not null) {<dt>Ansprechpartner</dt><dd>@k.Ansprechpartner</dd>}
+                @if (k.Telefon is not null) {<dt>Telefon</dt><dd>@if (telefon is not null) {<a href="@telefon">@k.Telefon</a>} else {@k.Telefon}</dd>}
+                @if (k.Mail is not null) {<dt>E-Mail</dt><dd><a href="@mail">@k.Mail</a></dd>}
+                @if (k.Anschrift is not null) {<dt>Anschrift</dt><dd class="umbruch">@k.Anschrift</dd>}
+            </dl>
+            @if (k.Ansprechpartner is null && k.Telefon is null && k.Mail is null && k.Anschrift is null) {
+                <p class="leer">Noch nichts eingetragen.</p>
+            }
+            <details open="@(Model.Eingabe is not null)">
+                <summary>Kunde ändern</summary>
+                <form method="post" asp-page-handler="Kontakt" class="formular">
+                    <label>Name des Kunden <input name="name" value="@daten.Name" maxlength="@Grenzen.Name" required></label>
+                    <label>Ansprechpartner <input name="ansprechpartner" value="@daten.Ansprechpartner" maxlength="@KundenGrenzen.Ansprechpartner"></label>
+                    <label>Telefon <input name="telefon" type="tel" value="@daten.Telefon" maxlength="@KundenGrenzen.Telefon"></label>
+                    <label>E-Mail <input name="mail" type="email" value="@daten.Mail" maxlength="@Grenzen.Mail"></label>
+                    <label>Anschrift <textarea name="anschrift" rows="3" maxlength="@KundenGrenzen.Anschrift">@daten.Anschrift</textarea></label>
+                    <label>Notiz, nur für dich <textarea name="notiz" rows="4" maxlength="@KundenGrenzen.Notiz">@daten.Notiz</textarea></label>
+                    <p class="leise">Bitte keine Kennwörter eintragen.</p>
+                    <button class="haupt">Speichern</button>
+                </form>
+            </details>
+        </section>
+        <section class="karte">
+            <h2>Weitere Ansprechpartner</h2>
+            @foreach (var p in Model.Personen) {
+                var eingabe = Model.PersonEingabe is { } e && e.Id == p.Id ? e : null;
+                <div class="person">
+                    <b>@p.Name</b>@if (p.Aufgabe is not null) {<span class="leise">, @p.Aufgabe</span>}
+                    @if (p.Telefon is not null) {<div>@if (Ansicht.Telefonlink(p.Telefon) is { } nummer) {<a href="@nummer">@p.Telefon</a>} else {@p.Telefon}</div>}
+                    @if (p.Mail is not null) {<div><a href="@Ansicht.Maillink(p.Mail)">@p.Mail</a></div>}
+                    <details open="@(eingabe is not null)">
+                        <summary>Ändern</summary>
+                        <form method="post" asp-page-handler="Person" class="formular">
+                            <input type="hidden" name="person" value="@p.Id">
+                            <partial name="_Person" model="eingabe ?? p" />
+                            <div class="knoepfe"><button class="haupt">Speichern</button><button class="gefahr" asp-page-handler="PersonLoeschen" formnovalidate>Entfernen</button></div>
+                        </form>
+                    </details>
+                </div>
+            }
+            <details open="@(Model.PersonEingabe is { Id: 0 })">
+                <summary>Ansprechpartner hinzufügen</summary>
+                <form method="post" asp-page-handler="Person" class="formular">
+                    <partial name="_Person" model="Model.PersonEingabe is { Id: 0 } neu ? neu : null" />
+                    <button class="haupt">Hinzufügen</button>
+                </form>
+            </details>
+        </section>
+        <section class="karte">
+            <h2>Notiz, nur für dich</h2>
+            @if (k.Notiz is null) {<p class="leer">Noch nichts notiert. Du trägst sie unter „Kunde ändern“ ein.</p>} else {<p class="umbruch">@k.Notiz</p>}
+        </section>
+    </div>
+}

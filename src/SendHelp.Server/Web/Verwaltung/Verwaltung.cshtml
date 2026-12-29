@@ -1,0 +1,66 @@
+@page "/verwaltung"
+@model VerwaltungModel
+@{
+    ViewData["Title"] = "Verwaltung";
+    ViewData["Bereich"] = "verwaltung";
+}
+<div class="kopf"><h1>Verwaltung</h1></div>
+<partial name="_Einmalig" model="Model.Neu" />
+@if (Model.Fehler is not null) {
+    <p class="fehler" role="alert">@Model.Fehler</p>
+}
+<div class="nebeneinander">
+    <section class="karte">
+        <h2>Betrieb</h2>
+        @if (Model.Getestet is not null) {
+            <p role="status">@(Model.Getestet == "anruf" ? "Das Telefon klingelt gleich. Bestätige mit der 1." : "Die Testmail geht gleich hinaus.") <a href="/verwaltung">Ergebnis ansehen</a></p>
+        }
+        <ul class="zeilen">
+            @foreach (var p in Model.Punkte) {
+                <li>
+                    <div><b>@p.Name</b> <span class="marke @(p.Gut switch { true => "gut", false => "arbeitsunfaehig", _ => null })">@(p.Gut switch { true => "In Ordnung", false => "Prüfen", _ => "Unbekannt" })</span>
+                        <small>@p.Text@(p.Um is { } um ? $", {Ansicht.Zeit(um)}" : "")</small></div>
+                    @if (p.Name == "Anruf" && Model.AnrufMoeglich || p.Name == "E-Mail" && Model.MailMoeglich) {
+                        <form method="post" asp-page-handler="Testen"><button name="art" value="@(p.Name == "Anruf" ? "anruf" : "mail")">Testen</button></form>
+                    }
+                </li>
+            }
+        </ul>
+    </section>
+    <section class="karte">
+        <h2>Empfänger</h2>
+        @if (Model.Empfaenger.Count == 0) {
+            <p class="leer">Noch kein Empfänger eingerichtet.</p>
+        }
+        <ul class="zeilen">
+            @foreach (var e in Model.Empfaenger) {
+                <li class="@(e.Gesperrt ? "gesperrt" : null)">
+                    <div><b>@e.Name</b> <span class="marke @(Model.Verbunden(e) ? "gut" : null)">@(e.Gesperrt ? "Gesperrt" : Model.Verbunden(e) ? "Verbunden" : "Nicht verbunden")</span>
+                        <small>@(e.ZuletztUm is { } um ? $"Zuletzt gemeldet {Ansicht.Zeit(um)}" : "Noch nie gemeldet")</small></div>
+                    <div class="knoepfe">
+                        <form method="post" asp-page-handler="Sperren">
+                            <input type="hidden" name="name" value="@e.Name">
+                            <button name="sperren" value="@(e.Gesperrt ? "false" : "true")">@(e.Gesperrt ? "Freigeben" : "Sperren")</button>
+                        </form>
+                        <a class="knopf gefahr" href="/loeschen/empfaenger/@e.Id">Löschen</a>
+                    </div>
+                </li>
+            }
+        </ul>
+        <h3>Empfänger einrichten</h3>
+        <form method="post" asp-page-handler="Empfaenger" class="reihe">
+            <label class="breit">Name <input name="name" maxlength="@Grenzen.Name" placeholder="Büro" required></label>
+            <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
+            <button>Einrichten</button>
+        </form>
+        <p class="leise">Ein Empfänger kann dauerhaft alle Meldungen lesen. Deshalb fragt die Seite nach dem Einmalcode aus deiner Authenticator-App.</p>
+    </section>
+    <section class="karte">
+        <h2>Einstellungen und Protokoll</h2>
+        <ul class="zeilen">
+            <li><div><b>Servicezeiten</b><small>Wann du da bist, Feiertage und Urlaub</small></div><a class="knopf" href="/servicezeiten">Öffnen</a></li>
+            <li><div><b>Textbausteine</b><small>Antworten und Lösungen, die du oft brauchst</small></div><a class="knopf" href="/bausteine">Öffnen</a></li>
+            <li><div><b>Zugriffe</b><small>Von welchen Adressen der Dienst aufgerufen wurde</small></div><a class="knopf" href="/zugriffe">Öffnen</a></li>
+        </ul>
+    </section>
+</div>

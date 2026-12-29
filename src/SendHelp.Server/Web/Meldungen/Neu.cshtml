@@ -1,0 +1,44 @@
+@page "/neu"
+@model NeuModel
+@{
+    ViewData["Title"] = "Neue Meldung";
+    ViewData["Bereich"] = "leitstand";
+}
+<div class="kopf"><h1>Neue Meldung</h1></div>
+<p class="leise">Für Anrufe, Mails und alles, was dir unterwegs begegnet. Der Kunde sieht sie nicht, und dein Telefon klingelt dafür nicht.</p>
+@if (Model.Fehler is not null) {
+    <p class="fehler" role="alert">@Model.Fehler</p>
+}
+@if (Model.Kunden.Count == 0) {
+    <p>Dafür braucht es zuerst einen Kunden. <a href="/kunden">Kunde anlegen</a></p>
+} else {
+    <form method="post" class="karte formular schmal">
+        <label>Kunde und Computer
+            <select name="wo" required>
+                <option value="">Bitte wählen</option>
+                @foreach (var (k, computer) in Model.Kunden) {
+                    <optgroup label="@k.Name">
+                        <option value="k@(k.Id)" selected="@(Model.Wo == $"k{k.Id}")">@k.Name</option>
+                        @foreach (var c in computer) {
+                            <option value="c@(k.Id)-@c.Id" selected="@(Model.Wo == $"c{k.Id}-{c.Id}")">@k.Name: @c.Rechner, @c.Benutzer</option>
+                        }
+                    </optgroup>
+                }
+            </select>
+        </label>
+        <label>Worum geht es? <textarea name="text" rows="4" maxlength="@Grenzen.Text" required>@Model.Text</textarea></label>
+        <fieldset><legend>Wie kam es zu dir?</legend>
+            @foreach (var h in Enum.GetValues<Herkunft>()) {
+                <label class="haken"><input type="radio" name="herkunft" value="@h" checked="@(Model.Herkunft == h)"> @Ansicht.Herkunftstext(h)</label>
+            }
+        </fieldset>
+        <fieldset><legend>Wie eilig ist es?</legend>
+            @foreach (var d in Enum.GetValues<Dringlichkeit>()) {
+                <label class="haken"><input type="radio" name="dringlichkeit" value="@d" checked="@(Model.Dringlichkeit == d)"> @Ansicht.Dringlichkeitstext(d)</label>
+            }
+        </fieldset>
+        <label>Rückrufnummer (leer nimmt die aus der Kundenakte) <input name="rueckruf" type="tel" value="@Model.Rueckruf" maxlength="@Grenzen.Rueckrufnummer"></label>
+        <label class="haken"><input type="checkbox" name="uhrStarten" value="true" checked="@Model.UhrStarten"> Uhr gleich starten</label>
+        <div class="knoepfe"><button class="haupt">Anlegen</button><a class="knopf" href="/leitstand">Abbrechen</a></div>
+    </form>
+}

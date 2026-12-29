@@ -1,0 +1,74 @@
+@page "/servicezeiten"
+@model ServicezeitenModel
+@{
+    ViewData["Title"] = "Servicezeiten";
+    ViewData["Bereich"] = "verwaltung";
+}
+<p class="weg"><a href="/verwaltung">Verwaltung</a></p>
+<div class="kopf"><h1>Servicezeiten</h1></div>
+@if (Model.Fehler is not null) {
+    <p class="fehler" role="alert">@Model.Fehler</p>
+}
+@if (Model.Gespeichert) {
+    <p class="gespeichert" role="status">Gespeichert. Es gilt ab sofort.</p>
+}
+<div class="nebeneinander">
+    <section class="karte">
+        <h2>Wann du da bist</h2>
+        <p>@Model.Jetzt</p>
+        <form method="post" class="formular">
+            <fieldset><legend>Tage</legend>
+                @foreach (var t in ServicezeitenModel.Woche) {
+                    <label class="haken"><input type="checkbox" name="tage" value="@t" checked="@Model.Tage.Contains(t)"> @Ansicht.Wochentag(t)</label>
+                }
+            </fieldset>
+            <div class="reihe">
+                <label class="breit">Von <input type="time" name="von" value="@Model.Von" required></label>
+                <label class="breit">Bis <input type="time" name="bis" value="@Model.Bis" required></label>
+            </div>
+            <label>Feiertage
+                <select name="land">
+                    <option value="">Keine beachten</option>
+                    @foreach (var l in Enum.GetValues<Bundesland>()) {<option value="@l" selected="@(l == Model.Land)">@Feiertage.Name(l)</option>}
+                </select>
+            </label>
+            <label>Hinweis für Kunden (freiwillig) <textarea name="hinweis" rows="2" maxlength="@Servicespeicher.HinweisZeichen">@Model.Hinweis</textarea></label>
+            <p class="leise">Er steht in GetHelp über dem Meldefenster, solange er hier eingetragen ist.</p>
+            <button class="haupt">Speichern</button>
+        </form>
+    </section>
+    <section class="karte">
+        <h2 id="frei">Urlaub und freie Tage</h2>
+        @if (Model.Schliesszeiten.Count == 0) {
+            <p class="leer">Nichts eingetragen.</p>
+        }
+        <ul class="zeilen">
+            @foreach (var (s, termine) in Model.Schliesszeiten) {
+                <li>
+                    <div><b>@s.Name</b>
+                        <small>@Ansicht.Datum(s.Von)@(s.Bis == s.Von ? "" : $" bis {Ansicht.Datum(s.Bis)}")@if (termine > 0) {<text>, <a href="/termine?woche=@Zeiten.Tagestext(s.Von)">@(termine == 1 ? "ein Termin" : $"{termine} Termine") in dieser Zeit</a></text>}</small></div>
+                    <form method="post" asp-page-handler="FreiLoeschen"><button name="id" value="@s.Id" aria-label="@s.Name ab @Ansicht.Datum(s.Von) entfernen">Entfernen</button></form>
+                </li>
+            }
+        </ul>
+        <h3>Eintragen</h3>
+        <form method="post" asp-page-handler="Frei" class="formular">
+            <div class="reihe">
+                <label class="breit">Erster Tag <input type="date" name="von" value="@Model.Neu.Von" required></label>
+                <label class="breit">Letzter Tag <input type="date" name="bis" value="@Model.Neu.Bis"></label>
+            </div>
+            <label>Grund <input name="name" value="@Model.Neu.Name" maxlength="@Servicespeicher.NameZeichen" placeholder="Urlaub"></label>
+            <p class="leise">Für einen einzelnen Tag bleibt „Letzter Tag“ leer. Den Grund siehst nur du.</p>
+            <button>Eintragen</button>
+        </form>
+        <p class="leise">An freien Tagen zeigt GetHelp, wann du wieder da bist. Dringende Meldungen rufen dann nur an, wenn beim Kunden der Anruf außerhalb der Servicezeiten eingeschaltet ist.</p>
+    </section>
+    @if (Model.Feiertage.Count > 0) {
+        <section class="karte">
+            <h2>Feiertage im nächsten Jahr</h2>
+            <dl class="angaben feiertage">
+                @foreach (var (tag, name) in Model.Feiertage) {<dt>@Ansicht.Wochentag(tag)[..2]. @Ansicht.Datum(tag)</dt><dd>@name</dd>}
+            </dl>
+        </section>
+    }
+</div>

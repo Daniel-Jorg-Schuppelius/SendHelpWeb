@@ -1,0 +1,45 @@
+@page "/computer"
+@model ComputerModel
+@{
+    ViewData["Title"] = "Computer";
+    ViewData["Bereich"] = "computer";
+}
+<div class="kopf">
+    <h1>Computer</h1>
+</div>
+<div class="filter">
+    <nav class="reiter" aria-label="Auswahl">
+        <a href="/computer" aria-current="@(Model.Art is null ? "page" : null)">Alle <span>@Model.Alle</span></a>
+        <a href="/computer?art=auffaellig" aria-current="@(Model.Art == "auffaellig" ? "page" : null)">Auffällig <span>@Model.Auffaellige</span></a>
+        <a href="/computer?art=still" aria-current="@(Model.Art == "still" ? "page" : null)">Lange nicht gesehen <span>@Model.Stille</span></a>
+        <a href="/computer?art=veraltet" aria-current="@(Model.Art == "veraltet" ? "page" : null)">GetHelp veraltet <span>@Model.Veraltete</span></a>
+    </nav>
+</div>
+@if (Model.Liste.Count == 0) {
+    <p class="leer">@(Model.Art switch { "auffaellig" => "Kein Computer ist auffällig.", "still" => $"Alle Computer haben sich in den letzten {ComputerModel.StillTage} Tagen gemeldet.", "veraltet" => "Alle Computer haben die neueste Version von GetHelp.", _ => "Noch kein Computer angemeldet." })</p>
+} else {
+    <div class="karte rollbar">
+        <table class="daten stapel">
+            <thead><tr><th scope="col">Computer</th><th scope="col">Kunde</th><th scope="col">Hinweise</th><th scope="col" class="platten">Laufwerke</th><th scope="col">Windows</th><th scope="col">Zuletzt verbunden</th><th scope="col"><span class="nur-vorlesen">Fernwartung</span></th></tr></thead>
+            <tbody>
+                @foreach (var c in Model.Liste) {
+                    <tr>
+                        <th scope="row" class="fest">@c.Rechner<small>@c.Benutzer</small></th>
+                        <td data-name="Kunde"><a href="/kunden/@c.KundeId">@c.Kunde</a></td>
+                        <td data-name="Hinweise">
+                            @if (c.Gesperrt) {<span class="marke">Gesperrt</span>}
+                            @if (Model.Still(c)) {<span class="marke stoert">Lange nicht gesehen</span>}
+                            @if (Model.Veraltet(c)) {<span class="marke">GetHelp veraltet</span>}
+                            @foreach (var hinweis in c.Daten.Auffaellig.Where(h => !h.StartsWith("Laufwerk ", StringComparison.Ordinal))) {<span class="marke stoert">@hinweis</span>}
+                        </td>
+                        <td data-name="Laufwerke" class="platten">@if (c.Daten.Laufwerke.Count > 0) {<partial name="_Laufwerke" model="c.Daten.Laufwerke" />} else {<span class="leise">Keine Angaben</span>}</td>
+                        <td data-name="Windows" class="fest">@(c.Daten.Windows ?? "–")@if (c.Daten.Stand is { } stand) {<small>Stand @Ansicht.Zeit(stand)</small>}</td>
+                        <td data-name="Zuletzt verbunden">@Ansicht.Zeit(c.ZuletztUm)<small>GetHelp @(c.Version?.ToString() ?? "bis 0.11")</small></td>
+                        <td class="knopfzelle">@foreach (var ziel in c.Daten.AnyDesk.Where(a => a.Adresse() is not null)) {<a class="knopf" href="@ziel.Adresse()" title="@ziel.LesbareId() @ziel.Hinweis">@ziel.Name</a>}</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <p class="leise">Laufwerke, Windows und Hinweise stammen aus der letzten Meldung des Computers. Kam lange keine, sind sie alt oder fehlen. GetHelp gilt als veraltet, sobald ein anderer Computer schon eine neuere Version hat.</p>
+}

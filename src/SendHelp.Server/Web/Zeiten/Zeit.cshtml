@@ -1,0 +1,42 @@
+@page "/zeit/{id:long}"
+@model ZeitModel
+@{
+    var z = Model.Eintrag;
+    ViewData["Title"] = "Zeit ändern";
+    ViewData["Bereich"] = "zeiten";
+}
+<p class="weg"><a href="@Model.Zurueck">Zeiten</a></p>
+<div class="kopf"><h1>@Ansicht.Datum(z.Tag), @z.Kunde</h1></div>
+@if (Model.Fehler is not null) {
+    <p class="fehler" role="alert">@Model.Fehler</p>
+}
+<div class="karte formular schmal">
+    @if (z.AbgerechnetUm is { } um) {
+        <p><span class="marke gut">Abgerechnet</span> @Ansicht.Zeit(um)</p>
+        <p>@Zeiten.Dauer(z.Minuten)@(z.Beginn is { } um1 ? $", ab {Zeiten.Uhrtext(um1)} Uhr" : "") @z.Wofuer</p>
+        <p class="leise">Abgerechnete Zeiten lassen sich nicht ändern. Nimm dafür erst „abgerechnet“ zurück.</p>
+        <form method="post" asp-page-handler="Oeffnen" asp-route-id="@z.Id" class="knoepfe">
+            <input type="hidden" name="zurueck" value="@Model.Zurueck">
+            <button>Abgerechnet zurücknehmen</button>
+            <a class="knopf" href="@Model.Zurueck">Zurück</a>
+        </form>
+    } else {
+        <form method="post" asp-route-id="@z.Id" class="formular">
+            <input type="hidden" name="zurueck" value="@Model.Zurueck">
+            <div class="reihe">
+                <label>Minuten <input name="minuten" type="number" min="1" max="@Zeiten.MinutenHoechstens" value="@Model.Minuten" required></label>
+                <label>Tag <input name="tag" type="date" value="@Model.Tag" max="@Zeiten.Tagestext(Ansicht.Heute)" required></label>
+                <label>Beginn (freiwillig) <input name="beginn" type="time" value="@Model.Beginn"></label>
+            </div>
+            <label>Wofür (freiwillig, steht in der Liste) <input name="wofuer" value="@Model.Wofuer" maxlength="@Zeiten.WofuerZeichen"></label>
+            <div class="knoepfe">
+                <button class="haupt">Speichern</button>
+                <a class="knopf" href="@Model.Zurueck">Abbrechen</a>
+                <button class="gefahr abgesetzt" asp-page-handler="Loeschen" asp-route-id="@z.Id" formnovalidate>Entfernen</button>
+            </div>
+        </form>
+    }
+</div>
+@if (z.MeldungId is { } meldung) {
+    <p><a href="/meldung/@meldung">Zur Meldung</a></p>
+}

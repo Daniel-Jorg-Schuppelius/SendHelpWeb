@@ -1,0 +1,103 @@
+@inject Rahmenbau Rahmenbau
+@{
+    var angemeldet = User.Identity is { IsAuthenticated: true };
+    var bereich = ViewData["Bereich"] as string;
+    var leitstand = ViewData["Leitstand"] is true;
+    var schmal = Context.Request.Cookies["leiste"] == "schmal"; // Vom Server, damit das Menü beim Laden nicht springt.
+    var farben = Context.Request.Cookies["farben"] is "hell" or "dunkel" ? Context.Request.Cookies["farben"] : null; // Null richtet sich nach dem Gerät.
+    string? Hier(string name) => bereich == name ? "page" : null;
+}
+<!DOCTYPE html>
+<html lang="de" data-farben="@farben">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <meta name="color-scheme" content="@(farben switch { "hell" => "light", "dunkel" => "dark", _ => "light dark" })">
+    <title>@ViewData["Title"] – SendHelp</title>
+    <link rel="icon" href="/favicon.ico?logo" type="image/svg+xml">
+    <link rel="stylesheet" href="/uebersicht.css">
+    @if (angemeldet) {
+        <script src="/sendhelp.js" defer></script>
+        @if (ViewData["Diagramme"] is true) {
+            <script src="/chart.js" defer></script>
+            <script src="/diagramme.js" defer></script>
+        }
+    }
+</head>
+@if (angemeldet) {
+    var rahmen = Rahmenbau.Bauen();
+    var wer = User.Identity!.Name ?? "";
+    <body class="mit-leiste @(schmal ? "enge-leiste" : null)" data-marke="@rahmen.Marke">
+        <header class="leiste">
+            <a class="marke-name" href="/" title="SendHelp">@Symbol.Logo<span>SendHelp</span></a>
+            <nav id="bereiche" aria-label="Bereiche" data-live data-neue="@rahmen.Neue">
+                <a href="/" title="Übersicht" aria-current="@Hier("start")">@Symbol.Zeichnen("haus", "size-5.5")<span>Übersicht</span></a>
+                <a href="/leitstand" title="Leitstand" aria-current="@Hier("leitstand")">@Symbol.Zeichnen("eingang", "size-5.5")<span>Leitstand</span>@if (rahmen.Offene > 0) {<b class="anzahl" title="Offen">@rahmen.Offene</b>}</a>
+                <a href="/termine" title="Termine" aria-current="@Hier("termine")">@Symbol.Zeichnen("kalender", "size-5.5")<span>Termine</span></a>
+                <hr>
+                <a href="/kunden" title="Kunden" aria-current="@Hier("kunden")">@Symbol.Zeichnen("person", "size-5.5")<span>Kunden</span></a>
+                <a href="/computer" title="Computer" aria-current="@Hier("computer")">@Symbol.Zeichnen("computer", "size-5.5")<span>Computer</span>@if (rahmen.AuffaelligeComputer > 0) {<b class="anzahl" title="Auffällig">@rahmen.AuffaelligeComputer</b>}</a>
+                <hr>
+                <a href="/zeiten" title="Zeiten" aria-current="@Hier("zeiten")">@Symbol.Zeichnen("uhr", "size-5.5")<span>Zeiten</span></a>
+                <a href="/auswertung" title="Auswertung" aria-current="@Hier("auswertung")">@Symbol.Zeichnen("saeulen", "size-5.5")<span>Auswertung</span></a>
+                <a href="/verwaltung" title="Verwaltung" aria-current="@Hier("verwaltung")">@Symbol.Zeichnen("regler", "size-5.5")<span>Verwaltung</span></a>
+            </nav>
+            <button type="button" id="leistenknopf" title="@(schmal ? "Menü breit" : "Menü schmal")" hidden>@Symbol.Zeichnen("einklappen", "size-5.5")<span>@(schmal ? "Menü breit" : "Menü schmal")</span></button>
+        </header>
+        <div class="rahmen">
+            <div class="oben">
+                <a class="suchknopf" href="/suche" data-suche>@Symbol.Zeichnen("suche", "size-5")<span>Kunde, Computer oder Meldung suchen</span><kbd>Strg K</kbd></a>
+                <div class="oben-rechts">
+                    <div id="uhr" data-live data-stand="@(rahmen.Uhr?.MeldungId)">
+                        @if (rahmen.Uhr is { } uhr) {
+                            <a class="laufende-uhr" href="/meldung/@uhr.MeldungId" data-oeffnen title="Zur Meldung, für die die Uhr läuft"><span>Uhr läuft: @uhr.Kunde</span><b class="ziffern" data-uhr="@Ansicht.Ganzzahl(uhr.Dauer.TotalMilliseconds)" data-laeuft="ja">@Ansicht.Uhrzeit(uhr.Dauer)</b></a>
+                        }
+                    </div>
+                    <details id="hinweise" class="menue rechts nur-symbol" data-live>
+                        <summary title="Hinweise">@Symbol.Zeichnen("glocke", "size-6")<span class="nur-vorlesen">@(rahmen.Hinweise.Count == 1 ? "1 Hinweis" : $"{rahmen.Hinweise.Count} Hinweise")</span>@if (rahmen.Hinweise.Count > 0) {<i></i>}</summary>
+                        <div class="flaeche">
+                            @if (rahmen.Hinweise.Count == 0) {
+                                <p class="leer">Gerade wartet nichts auf dich.</p>
+                            }
+                            @foreach (var h in rahmen.Hinweise) {
+                                <a href="@h.Ziel"><i class="punkt @h.Art"></i><span><b>@h.Titel</b><small>@h.Text</small></span></a>
+                            }
+                        </div>
+                    </details>
+                    <a class="knopf" href="/neu">@Symbol.Zeichnen("plus")<span>Neue Meldung</span></a>
+                    <details class="menue rechts nur-symbol">
+                        <summary title="@wer"><span class="kuerzel" aria-hidden="true">@Ansicht.Kuerzel(wer)</span><span class="nur-vorlesen">Angemeldet als @wer</span></summary>
+                        <div class="flaeche">
+                            <p><b>@wer</b></p>
+                            <div id="farben" class="umschalter" role="group" aria-label="Farben" hidden>
+                                @foreach (var (wert, name) in new[] { ("", "Automatisch"), ("hell", "Hell"), ("dunkel", "Dunkel") }) {
+                                    <button type="button" value="@wert" aria-pressed="@((farben ?? "") == wert ? "true" : "false")">@name</button>
+                                }
+                            </div>
+                            <button type="button" id="ton" aria-pressed="true" hidden>Ton an</button>
+                            <form method="post" asp-page="/Anmeldung/Abmelden"><button>Abmelden</button></form>
+                        </div>
+                    </details>
+                </div>
+            </div>
+            <main class="@(leitstand ? "leitstand" : null)">
+                @RenderBody()
+            </main>
+        </div>
+        <p id="meldezeile" role="status" hidden></p>
+        @if (bereich != "suche") {
+            <dialog id="suchfenster" aria-label="Suchen">
+                <partial name="_Suchfeld" model='""' />
+                <div id="treffer"></div>
+            </dialog>
+        }
+    </body>
+} else {
+    <body>
+        <main>
+            @RenderBody()
+        </main>
+    </body>
+}
+</html>

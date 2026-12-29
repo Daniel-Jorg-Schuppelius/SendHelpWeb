@@ -1,0 +1,85 @@
+# Baut und testet den Dienst, sobald ein Versions-Tag gepusht oder auf GitHub mit einem Release angelegt wird, und bereitet
+# das Release mit dem Paket für den Linux-Server als Entwurf vor. Das Tag bestimmt die Version: v1.0.0 ergibt 1.0.0.
+# Schlägt ein Schritt fehl, entsteht kein Entwurf.
+#
+# Der manuelle Start ist ein Probelauf: Er baut dasselbe, legt die Dateien aber nur als Build-Artefakt ab.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - '[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Versionsnummer für den Probelauf
+        required: true
+        default: 0.15.1
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Version bestimmen
+        id: version
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          $version = if ($env:RELEASE_TAG) { $env:RELEASE_TAG -replace '^v', '' } else { $env:INPUT_VERSION }
+          if ($version -notmatch '^\d+\.\d+\.\d+$') {
+              throw "Ungültige Version '$version'. Erwartet wird ein Tag wie v1.0.0."
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Testen
+        run: dotnet test SendHelpWeb.slnx -c Release --nologo
+
+      - name: Bauen und paketieren
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: ./bauen.ps1 -Version $env:VERSION
+
+      - name: Release vorbereiten
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # gh meldet ein fehlendes Release über den Exitcode; das darf hier nicht abbrechen.
+          $PSNativeCommandUseErrorActionPreference = $false
+          $paket = "ausgabe/sendhelp-server-$env:VERSION-linux-x64.tar.gz"
+          gh release view $env:RELEASE_TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+              # Ein auf GitHub zusammen mit dem Tag angelegtes Release behält seinen Text.
+              gh release upload $env:RELEASE_TAG $paket --clobber
+          } else {
+              gh release create $env:RELEASE_TAG $paket --draft --verify-tag --generate-notes --title "SendHelpWeb $env:VERSION"
+          }
+          exit $LASTEXITCODE
+
+      - name: Als Build-Artefakt ablegen
+        if: github.event_name != 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: SendHelpWeb-${{ steps.version.outputs.version }}
+          path: |
+            ausgabe/sendhelp-server-${{ steps.version.outputs.version }}-linux-x64.tar.gz
+          if-no-files-found: error

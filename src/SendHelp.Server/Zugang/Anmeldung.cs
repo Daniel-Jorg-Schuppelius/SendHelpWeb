@@ -1,0 +1,89 @@
+namespace SendHelp.Server;
+
+public sealed record BetreuerZugang(string Kennwort, string Geheimnis);
+
+/// <summary>
+/// Anmeldung an der Webübersicht: vom Dienst erzeugtes Kennwort und Einmalcode. Sitzungen stehen in der
+/// Datenbank, damit sie sich beenden lassen und einen Neustart überstehen.
+/// </summary>
+public sealed class Anmeldung(Datenbank datenbank, TimeProvider uhr) {
+    public static readonly TimeSpan Sitzungsdauer = TimeSpan.FromHours(12);
+
+    private DateTime Jetzt => uhr.GetUtcNow().UtcDateTime;
+
+    public BetreuerZugang Anlegen(string name) {
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        if (db.Wert<long>("SELECT COUNT(*) FROM betreuer WHERE name = $name", ("$name", name)) > 0) {
+            throw ApiFehler.Konflikt($"Den Betreuer \"{name}\" gibt es schon.");
+        }
+        // Das Kennwort ist zufällig und hat 100 Bit, deshalb genügt derselbe Hash wie beim Kundencode.
+        var (kennwort, geheimnis) = (Schluessel.NeuerKundencode(), Totp.NeuesGeheimnis());
+        db.Ausfuehren("INSERT INTO betreuer (name, kennwort_hash, totp_geheimnis) VALUES ($name, $hash, $totp)",
+            ("$name", name), ("$hash", Schluessel.HashKundencode(kennwort)), ("$totp", geheimnis));
+        tx.Commit();
+        return new BetreuerZugang(kennwort, Totp.AlsText(geheimnis));
+    }
+
+    /// <summary>Neues Kennwort und neues Geheimnis; alle Sitzungen enden. Für ein verlorenes Handy.</summary>
+    public BetreuerZugang Zuruecksetzen(string name) {
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        var (kennwort, geheimnis) = (Schluessel.NeuerKundencode(), Totp.NeuesGeheimnis());
+        if (db.Ausfuehren("UPDATE betreuer SET kennwort_hash = $hash, totp_geheimnis = $totp, totp_schritt = 0 WHERE name = $name",
+                ("$name", name), ("$hash", Schluessel.HashKundencode(kennwort)), ("$totp", geheimnis)) != 1) {
+            throw ApiFehler.Ungueltig($"Den Betreuer \"{name}\" gibt es nicht.");
+        }
+        db.Ausfuehren("DELETE FROM sitzungen WHERE betreuer_id = (SELECT id FROM betreuer WHERE name = $name)", ("$name", name));
+        tx.Commit();
+        return new BetreuerZugang(kennwort, Totp.AlsText(geheimnis));
+    }
+
+    /// <returns>Der Sitzungsschlüssel für das Cookie oder null. Was falsch war, erfährt niemand.</returns>
+    public string? Anmelden(string name, string kennwort, string code) {
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        var treffer = db.Zeilen(
+            "SELECT id, totp_geheimnis, totp_schritt FROM betreuer WHERE name = $name AND kennwort_hash = $hash",
+            z => (Id: z.GetInt64(0), Geheimnis: z.GetFieldValue<byte[]>(1), Schritt: z.GetInt64(2)),
+            ("$name", name.Trim()), ("$hash", Schluessel.HashKundencode(kennwort)));
+        if (treffer.Count == 0 || Totp.Pruefen(treffer[0].Geheimnis, code, uhr.GetUtcNow(), treffer[0].Schritt) is not { } schritt) {
+            return null;
+        }
+        db.Ausfuehren("UPDATE betreuer SET totp_schritt = $schritt WHERE id = $id", ("$schritt", schritt), ("$id", treffer[0].Id));
+        db.Ausfuehren("DELETE FROM sitzungen WHERE gueltig_bis <= $jetzt", ("$jetzt", Jetzt.Millisekunden()));
+        var sitzung = Schluessel.Neu();
+        db.Ausfuehren("INSERT INTO sitzungen (schluessel_hash, betreuer_id, gueltig_bis) VALUES ($hash, $id, $bis)",
+            ("$hash", Schluessel.Hash(sitzung)), ("$id", treffer[0].Id), ("$bis", (Jetzt + Sitzungsdauer).Millisekunden()));
+        tx.Commit();
+        return sitzung;
+    }
+
+    /// <summary>Ein frischer Einmalcode vor Endgültigem: Ein offen stehender Browser allein soll nichts löschen können.</summary>
+    public bool CodePruefen(string name, string code) {
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        var treffer = db.Zeilen("SELECT totp_geheimnis, totp_schritt FROM betreuer WHERE name = $name",
+            z => (Geheimnis: z.GetFieldValue<byte[]>(0), Schritt: z.GetInt64(1)), ("$name", name));
+        if (treffer.Count == 0 || Totp.Pruefen(treffer[0].Geheimnis, code, uhr.GetUtcNow(), treffer[0].Schritt) is not { } schritt) {
+            return false;
+        }
+        db.Ausfuehren("UPDATE betreuer SET totp_schritt = $schritt WHERE name = $name", ("$schritt", schritt), ("$name", name));
+        tx.Commit();
+        return true;
+    }
+
+    /// <returns>Name des Betreuers, wenn die Sitzung noch gilt.</returns>
+    public string? BetreuerZu(string sitzung) {
+        using var db = datenbank.Oeffnen();
+        return db.Wert<string>("""
+            SELECT b.name FROM sitzungen s JOIN betreuer b ON b.id = s.betreuer_id
+            WHERE s.schluessel_hash = $hash AND s.gueltig_bis > $jetzt
+            """, ("$hash", Schluessel.Hash(sitzung)), ("$jetzt", Jetzt.Millisekunden()));
+    }
+
+    public void Abmelden(string sitzung) {
+        using var db = datenbank.Oeffnen();
+        db.Ausfuehren("DELETE FROM sitzungen WHERE schluessel_hash = $hash", ("$hash", Schluessel.Hash(sitzung)));
+    }
+}

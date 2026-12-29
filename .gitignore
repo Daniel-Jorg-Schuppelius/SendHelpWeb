@@ -424,3 +424,13 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+# Datenbank mit Kundendaten
+daten/
+*.db
+*.db-wal
+*.db-shm
+
+# Gebaute Programme und Pakete
+ausgabe/
+paket/

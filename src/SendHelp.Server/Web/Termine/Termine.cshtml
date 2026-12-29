@@ -1,0 +1,45 @@
+@page "/termine"
+@model TermineModel
+@{
+    ViewData["Title"] = "Termine";
+    ViewData["Bereich"] = "termine";
+    string Woche(int tage) => Zeiten.Tagestext(Model.Montag.AddDays(tage));
+}
+<div class="kopf">
+    <h1>Termine vom @Ansicht.Kurzdatum(Model.Montag) bis @Ansicht.Datum(Model.Montag.AddDays(6))</h1>
+    <a class="knopf rechts" href="/termin">@Symbol.Zeichnen("plus")Neuer Termin</a>
+</div>
+<div class="filter">
+    <nav class="reiter" aria-label="Woche">
+        <a href="/termine?woche=@Woche(-7)">Vorige</a>
+        <a href="/termine" aria-current="@(Model.Montag == Ansicht.Montag(Ansicht.Heute) ? "true" : null)">Diese Woche</a>
+        <a href="/termine?woche=@Woche(7)">Nächste</a>
+    </nav>
+</div>
+<div class="woche">
+    @foreach (var tag in Model.Tage) {
+        <section class="@(tag.Tag == Ansicht.Heute ? "heute" : tag.Termine.Count + tag.Rueckrufe.Count == 0 ? "frei" : null)">
+            <h2>@Ansicht.Wochentag(tag.Tag) <span>@Ansicht.Kurzdatum(tag.Tag)</span></h2>
+            @if (Ansicht.Frei(tag.Tag) is { } frei) {<p class="freier-tag">@frei</p>}
+            @foreach (var (um, termin, rueckruf) in tag.Termine.Select(t => (t.Beginn, (Termin?)t, (Listenzeile?)null))
+                .Concat(tag.Rueckrufe.Select(z => (z.Meldung.RueckrufUm!.Value, (Termin?)null, (Listenzeile?)z))).OrderBy(x => x.Item1)) {
+                if (termin is not null) {
+                    <a class="eintrag @(termin.Erledigt ? "erledigt" : null)" href="/termin/@termin.Id">
+                        <span class="zeit">@Ansicht.Uhr(um) bis @Ansicht.Uhr(termin.Ende)</span>
+                        <b>@termin.Kunde</b>
+                        @if (termin.Worum is not null) {<span class="text">@termin.Worum</span>}
+                        <small>@Ansicht.Terminarttext(termin.Art)@(termin.SerieId is null ? "" : ", wiederkehrend")@(termin.Erledigt ? ", erledigt" : "")</small>
+                    </a>
+                } else {
+                    <a class="eintrag rueckruf" href="/meldung/@rueckruf!.Meldung.Id">
+                        <span class="zeit">@Ansicht.Uhr(um)</span>
+                        <b>@rueckruf.Meldung.Kunde</b>
+                        <span class="text">@rueckruf.Meldung.Text</span>
+                        <small class="@(Ansicht.Ueberfaellig(rueckruf.Meldung) ? "fehler" : null)">Rückruf@(Ansicht.Ueberfaellig(rueckruf.Meldung) ? ", überfällig" : "")</small>
+                    </a>
+                }
+            }
+            <a class="dazu" href="/termin?tag=@Zeiten.Tagestext(tag.Tag)" aria-label="Termin am @Ansicht.Datum(tag.Tag) anlegen">Termin anlegen</a>
+        </section>
+    }
+</div>

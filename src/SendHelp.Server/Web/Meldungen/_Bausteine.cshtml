@@ -1,0 +1,20 @@
+@* Gehört zum Textfeld im selben Kasten. Das Skript setzt den angeklickten Text dort ein, ohne Skript lässt er sich wenigstens abschreiben. *@
+@model Bausteinauswahl
+<details class="menue">
+    <summary>@(Model.Fruehere.Count > 0 ? $"Einfügen ({Model.Fruehere.Count} ähnliche)" : "Einfügen")</summary>
+    <div class="flaeche auswahl">
+        @if (Model.Fruehere.Count > 0) {
+            <h3>Bei ähnlichen Meldungen</h3>
+            @foreach (var l in Model.Fruehere) {
+                <button type="button" data-einfuegen="@l.Notiz"><span>@l.Notiz</span><small>@l.Kunde, @Ansicht.Zeit(l.Um): @l.Problem</small></button>
+            }
+        }
+        @if (Model.Eigene.Count > 0) {
+            if (Model.Fruehere.Count > 0) {<h3>Textbausteine</h3>}
+            @foreach (var b in Model.Eigene) {
+                <button type="button" data-einfuegen="@b.Text"><b>@b.Titel</b><span>@b.Text</span></button>
+            }
+        }
+        <p><a href="/bausteine">@(Model.Eigene.Count == 0 ? "Textbausteine anlegen" : "Textbausteine bearbeiten")</a>@if (Model.Notiz is { } aus) {<text>, </text><a href="/bausteine?aus=@aus">diese Notiz als Baustein übernehmen</a>}</p>
+    </div>
+</details>

@@ -1,0 +1,274 @@
+@* Oben, worum es geht und was man tun kann. Darunter die Blätter hinter den Reitern, rechts das Wichtigste auf einen Blick. *@
+@model Einzelansicht
+@{
+    var e = Model.Einzelheiten;
+    var m = e.Meldung;
+    var k = Model.Kunde;
+    var offen = m.Status != MeldungsStatus.Erledigt;
+    var ueberfaellig = Ansicht.Ueberfaellig(m);
+    var eigene = e.Herkunft is not null; // Davon weiß der Kunde nichts, also auch keine Hinweise an ihn.
+    var geraet = Ansicht.Geraet(e.Rechner, e.Benutzer);
+    var auffaellig = Model.Computer?.Auffaellig.Where(h => !h.StartsWith("Laufwerk ", StringComparison.Ordinal)) ?? [];
+    var nummern = new[] { (Wer: "Aus der Meldung", Nummer: m.Rueckruf), (Wer: k.Ansprechpartner ?? "Aus der Kundenakte", Nummer: k.Telefon) }
+        .Select(n => (n.Wer, n.Nummer, Link: Ansicht.Telefonlink(n.Nummer))).Where(n => n.Link is not null).DistinctBy(n => n.Link).ToList();
+    var ziele = Model.AnyDesk.Where(z => z.Adresse() is not null).ToList();
+    // Blau ist nur der nächste sinnvolle Schritt.
+    var neu = offen && m.Status == MeldungsStatus.Angekommen;
+    var gelaufen = offen && Model.Uhr is { Minuten: > 0 } uhr ? uhr.Minuten : (int?)null;
+    var verlauf = e.Verlauf.Select(v => (v.Um, Text: v.Status == MeldungsStatus.Angekommen ? "Eingegangen"
+            : eigene && v.Status == MeldungsStatus.Gesehen ? "Von dir notiert" : Ansicht.Status(v.Status, v.Per))).ToList();
+    var laufzeit = Kunden.Laufzeit(e.Diagnose);
+    if (e.LetzterAnruf is { } angerufen) {
+        verlauf.Add((angerufen, $"Du wurdest angerufen, {e.Anrufe}-mal bisher"));
+    }
+    if (Model.Gespraech is [var erste, ..]) {
+        verlauf.Add((erste.Nachricht.Um, "Du hast nachgefragt"));
+        if (Model.Gespraech.LastOrDefault(g => g.Nachricht.VomKunden) is { } antwort) {
+            verlauf.Add((antwort.Nachricht.Um, "Letzte Antwort des Kunden"));
+        }
+    }
+    if (e.MailUm is { } gemailt) {
+        verlauf.Add((gemailt, "E-Mail an dich verschickt"));
+    }
+}
+<div id="einzeln" class="@(ViewData["Start"] is true ? "start" : null)" data-quelle="@Model.Adresse(Model.Reiter)" data-stand="@Model.Stand" data-reiter="@Model.Reiter">
+    <header class="meldungskopf">
+        <p class="nur-schmal"><a href="/leitstand">Zur Liste</a></p>
+        <div class="titelzeile">
+            <span class="kuerzel gross" aria-hidden="true">@Ansicht.Kuerzel(m.Kunde)</span>
+            <div class="titel">
+                <h1 tabindex="-1" title="@m.Text">@m.Text</h1>
+                <p><a href="/kunden/@e.KundeId">@m.Kunde</a>
+                    @if (geraet is not null) {<span>@geraet</span>}
+                    <span>@Ansicht.Zeit(m.EingegangenUm)@(e.Herkunft is { } h ? $", {Ansicht.Herkunftstext(h)}" : "")</span>
+                    <span class="marke @(m.Dringlichkeit switch { Dringlichkeit.Arbeitsunfaehig => "arbeitsunfaehig", Dringlichkeit.Stoert => "stoert", _ => null })">@Ansicht.Dringlichkeitstext(m.Dringlichkeit)</span>
+                    <span class="@(ueberfaellig ? "fehler" : null)">@(eigene && m.Status == MeldungsStatus.Gesehen ? "Offen" : Ansicht.Status(m))@(ueberfaellig ? ", überfällig" : "")</span></p>
+            </div>
+            <div class="werkzeuge">
+                @if (offen) {
+                    @* Die Eingabetaste löst den ersten Knopf eines Formulars aus. Gemeint ist im Zeitfeld die Zeit darin. *@
+                    <button form="antwort" name="status" value="Rueckruf" hidden></button>
+                    @if (neu || m is { Status: MeldungsStatus.Gesehen, BestaetigtPer: Weg.Telefon }) {
+                        <button form="antwort" name="status" value="Gesehen" class="@(neu ? "haupt" : null)" title="Der Kunde sieht, dass du die Meldung gelesen hast">Übernehmen</button>
+                    }
+                }
+                @if (nummern.Count == 1) {
+                    <a class="knopf" href="@nummern[0].Link" title="@nummern[0].Nummer" data-extern>@Symbol.Zeichnen("telefon")Anrufen</a>
+                } else if (nummern.Count > 1) {
+                    <details class="menue"><summary class="knopf">@Symbol.Zeichnen("telefon")Anrufen</summary>
+                        <div class="flaeche">@foreach (var n in nummern) {<a href="@n.Link" data-extern><b>@n.Nummer</b><small>@n.Wer</small></a>}</div></details>
+                }
+                @if (Mailadresse.Link(m.Mail, m.Abgleichnummer) is { } mailLink) {
+                    <a class="knopf" href="@mailLink" title="@m.Mail" data-extern>@Symbol.Zeichnen("mail")E-Mail</a>
+                }
+                @if (ziele.Count == 1) {
+                    <a class="knopf" href="@ziele[0].Adresse()" title="@ziele[0].LesbareId()" data-extern>@Symbol.Zeichnen("fern")AnyDesk</a>
+                } else if (ziele.Count > 1) {
+                    <details class="menue"><summary class="knopf">@Symbol.Zeichnen("fern")AnyDesk</summary>
+                        <div class="flaeche">@foreach (var z in ziele) {<a href="@z.Adresse()" data-extern><b>@z.LesbareId()</b><small>@z.Name</small></a>}</div></details>
+                }
+                @if (offen) {
+                    @if (eigene) {<partial name="_Rueckruf" model="Model" />}
+                    <details class="menue"><summary class="knopf">@Symbol.Zeichnen("kalender")Termin</summary>
+                        <partial name="_Terminformular" model="Model.NeuerTermin" view-data='new ViewDataDictionary(ViewData) { ["Klasse"] = "flaeche formular", ["Kurz"] = true }' />
+                    </details>
+                }
+            <details class="menue abschliessen" open="@Model.BeimAbschluss">
+                <summary class="knopf @(offen && eigene ? "haupt" : null)">@Symbol.Zeichnen(offen ? "haken" : "blatt")@(offen ? "Erledigt" : "Notiz")</summary>
+                <form method="post" asp-page="/Meldungen/Meldung" asp-page-handler="Abschliessen" asp-route-id="@m.Id" id="abschluss" class="flaeche formular">
+                    <button name="erledigt" value="false" hidden></button>
+                    <div class="textfeld">
+                        <label for="notiz">@(offen ? "Was hat geholfen?" : "Notiz") <small>Nur für dich</small></label>
+                        <partial name="_Bausteine" model="Model.Loesungen" />
+                        <textarea id="notiz" name="notiz" rows="4" maxlength="@KundenGrenzen.Notiz">@Model.Notiz</textarea>
+                    </div>
+                    @if (offen && !eigene) {
+                        <details open="@(!string.IsNullOrEmpty(Model.Schlusshinweis))">
+                            <summary>Dem Kunden etwas dazu schreiben</summary>
+                            <div class="textfeld">
+                                <label for="hinweis">Hinweis an den Kunden</label>
+                                <partial name="_Bausteine" model="Model.Antworten" />
+                                <textarea id="hinweis" name="hinweis" rows="2" maxlength="@Grenzen.Hinweis">@Model.Schlusshinweis</textarea>
+                            </div>
+                        </details>
+                    }
+                    <div class="fuss">
+                        <label class="minuten">Minuten heute <input name="minuten" type="number" min="1" max="@Zeiten.MinutenHoechstens" value="@(Model.Minuten ?? gelaufen)" data-eigen="@(Model.Minuten is null ? null : "ja")"></label>
+                        <input type="hidden" name="ausUhr" value="@gelaufen">
+                        <div class="knoepfe">
+                            @if (offen) {
+                                <button name="erledigt" value="false">Nur speichern</button>
+                                <button name="erledigt" value="true" class="haupt">Meldung abschließen</button>
+                            } else {
+                                <button name="erledigt" value="false" class="haupt">Speichern</button>
+                            }
+                        </div>
+                    </div>
+                </form>
+            </details>
+            </div>
+        </div>
+        @if (Model.Fehler is not null) {
+            <p class="fehler" role="alert">@Model.Fehler</p>
+        }
+        <nav class="blattreiter" aria-label="Zur Meldung">
+            @foreach (var b in Model.Blaetter) {
+                <a href="@Model.Adresse(b.Name)" data-reiter="@b.Name" aria-current="@(b.Name == Model.Reiter ? "page" : null)">@b.Titel@if (b.Name == "chat" && Model.Gespraech.Count > 0) {<span id="chatzahl" data-live>@Model.Gespraech.Count</span>}</a>
+            }
+        </nav>
+    </header>
+
+    <div class="platz">
+        @if (!eigene) {
+            <section class="blatt gespraech" data-blatt="chat" aria-label="Gespräch mit dem Kunden">
+                <partial name="_Gespraech" model="Model" />
+            </section>
+        }
+        <section class="blatt" data-blatt="verlauf">
+            <div class="blattspalten">
+                <div>
+                    <h2>Verlauf</h2>
+                    <ol class="ablauf">
+                        @foreach (var v in verlauf.OrderBy(v => v.Um)) {
+                            <li><span class="zeit">@Ansicht.Zeit(v.Um)</span><span>@v.Text</span></li>
+                        }
+                    </ol>
+                    @if (m.EingegangenUm - m.GeschriebenUm > TimeSpan.FromMinutes(2)) {<p class="leise">Geschrieben hat der Kunde sie schon @Ansicht.Zeit(m.GeschriebenUm).</p>}
+                    @if (m.Abgleichnummer.Length > 0) {<p class="leise">Abgleichnummer <b>@m.Abgleichnummer</b></p>}
+                </div>
+                <div>
+                    <h2>Meldung und Notiz</h2>
+                    <blockquote><small>@(eigene ? "Von dir notiert" : "Meldung des Kunden")</small>@m.Text</blockquote>
+                    @if (m.Hinweis is not null) {
+                        <blockquote><small>Dein Hinweis an den Kunden</small>@m.Hinweis</blockquote>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(e.Notiz)) {
+                        <blockquote><small>Deine Notiz, nur für dich</small>@e.Notiz</blockquote>
+                    }
+                    <p><button type="button" data-menue="notiz">@Symbol.Zeichnen("blatt")@(string.IsNullOrWhiteSpace(e.Notiz) ? "Notiz schreiben" : "Notiz ändern")</button></p>
+                </div>
+            </div>
+        </section>
+        @if (Model.HatComputer) {
+            <section class="blatt" data-blatt="computer">
+                <div class="angabenkarten">
+                    <section class="karte">
+                        <h2>Computer</h2>
+                        <dl class="angaben">
+                            <dt>Name</dt><dd><b>@e.Rechner</b></dd>
+                            <dt>Benutzer</dt><dd>@e.Benutzer</dd>
+                            @foreach (var z in Model.AnyDesk) {
+                                <dt>AnyDesk</dt><dd>@z.LesbareId()@if (Model.AnyDesk.Count > 1) {<small>@z.Name</small>}@if (z.Hinweis is not null) {<small class="warnung">@z.Hinweis</small>}</dd>
+                            }
+                        </dl>
+                        <partial name="_Laufwerke" model="Model.Laufwerke" />
+                        @if (e.Diagnose is null) {<p class="leise">@(Model.Computer?.Stand is { } alt ? $"Zu dieser Meldung kamen keine Systemangaben mit. Laufwerke und Hinweise sind vom {Ansicht.Zeit(alt)}." : "Zu diesem Computer gibt es noch keine Systemangaben.")</p>}
+                    </section>
+                    @* Die Nummern stehen schon oben, lesbar in Dreiergruppen. *@
+                    @foreach (var gruppe in (e.Diagnose?.Gruppen ?? []).Where(g => Model.AnyDesk.Count == 0 || g.Schluessel != SendHelp.Server.Vertrag.DiagnoseSchluessel.Fernwartung)) {
+                        <section class="karte">
+                            <h2>@gruppe.Titel</h2>
+                            <dl class="angaben">
+                                @foreach (var wert in gruppe.Werte) {<dt>@wert.Name</dt><dd>@wert.Wert</dd>}
+                            </dl>
+                        </section>
+                    }
+                </div>
+                <section class="karte mt-5">
+                    <h2>Sonst an diesem Computer</h2>
+                    @if (Model.Fruehere.Count == 0) {
+                        <p class="leer">Bisher kam sonst nichts.</p>
+                    }
+                    <partial name="_Meldungsliste" model="Model.Fruehere" view-data='new ViewDataDictionary(ViewData) { ["Kurz"] = true, ["Ein Computer"] = true }' />
+                </section>
+            </section>
+        }
+        <section class="blatt" data-blatt="kunde">
+            <div class="angabenkarten">
+                <section class="karte">
+                    <div class="kopf"><h2>Kunde</h2><a class="rechts" href="/kunden/@e.KundeId">Zur Kundenakte</a></div>
+                    <dl class="angaben">
+                        <dt>Name</dt><dd><b>@m.Kunde</b></dd>
+                        @if (k.Ansprechpartner is not null) {<dt>Ansprechpartner</dt><dd>@k.Ansprechpartner</dd>}
+                        @if (k.Telefon is not null) {<dt>Telefon</dt><dd>@k.Telefon</dd>}
+                        @if (m.Rueckruf is not null && m.Rueckruf != k.Telefon) {<dt>Rückruf</dt><dd>@m.Rueckruf</dd>}
+                        @if (k.Mail is not null) {<dt>E-Mail</dt><dd>@k.Mail</dd>}
+                        @if (m.Mail is not null && m.Mail != k.Mail) {<dt>Antwort an</dt><dd>@m.Mail</dd>}
+                        @if (k.Anschrift is not null) {<dt>Anschrift</dt><dd class="umbruch">@k.Anschrift</dd>}
+                    </dl>
+                    @if (k.Notiz is not null) {
+                        <p class="kundennotiz">@k.Notiz</p>
+                    }
+                </section>
+                <section class="karte">
+                    <h2>Termine</h2>
+                    @if (Model.Termine.Count == 0) {
+                        <p class="leer">Keine Termine.</p>
+                    }
+                    <partial name="_Terminliste" model="Model.Termine" />
+                </section>
+            </div>
+            @if (!Model.HatComputer) {
+                <section class="karte mt-5">
+                    <h2>Sonst bei diesem Kunden</h2>
+                    @if (Model.Fruehere.Count == 0) {
+                        <p class="leer">Bisher kam sonst nichts.</p>
+                    }
+                    <partial name="_Meldungsliste" model="Model.Fruehere" view-data='new ViewDataDictionary(ViewData) { ["Kurz"] = true }' />
+                </section>
+            }
+        </section>
+        @if (m.HatScreenshot) {
+            <section class="blatt" data-blatt="foto">
+                <a class="foto" href="/meldung/@m.Id/bild"><img src="/meldung/@m.Id/bild" alt="Bildschirmfoto des Kunden"></a>
+                <p class="leise">Wird gelöscht, sobald die Meldung erledigt ist.</p>
+            </section>
+        }
+        @* Unten und schwebend: Oben würde er beim Erscheinen die Knöpfe unter der Maus wegschieben. *@
+        <p id="geaendert" class="warnzeile" hidden>Diese Meldung hat sich inzwischen geändert. <a href="/meldung/@m.Id">Neu laden</a></p>
+    </div>
+
+    <aside class="umfeld" aria-label="Überblick">
+        <section class="karte">
+            <h2>Auf einen Blick</h2>
+            <dl class="angaben">
+                <dt>Rückruf</dt><dd>@(m.Rueckruf ?? k.Telefon ?? "Keine Nummer")</dd>
+                @foreach (var z in Model.AnyDesk.Take(2)) {<dt>AnyDesk</dt><dd>@z.LesbareId()@if (z.Hinweis is not null) {<small class="warnung">@z.Hinweis</small>}</dd>}
+                @if (Model.Computer?.Windows is { } windows) {<dt>Windows</dt><dd>@windows.Replace("Microsoft Windows ", "")</dd>}
+                @if (laufzeit is not null) {<dt>Laufzeit</dt><dd>@laufzeit</dd>}
+            </dl>
+            @if (Model.Laufwerke.Count > 0) {<partial name="_Laufwerke" model="Model.Laufwerke" />}
+            @if (auffaellig.Any()) {<p>@foreach (var hinweis in auffaellig) {<span class="marke stoert">@hinweis</span>}</p>}
+        </section>
+        <section class="karte" id="zeit">
+            <h2>Zeit @if (Model.Zeiten.Count > 0) {<b>@Zeiten.Dauer(Model.Zeiten.Sum(z => z.Minuten)) erfasst</b>}</h2>
+            @if (offen) {<partial name="_Uhr" model="Model" />}
+            @if (Model.Zeiten.Count > 0) {
+                <ul class="zeilen">
+                    @foreach (var z in Model.Zeiten) {
+                        <li><span>@Ansicht.Datum(z.Tag), @Zeiten.Dauer(z.Minuten)<small>@z.Wofuer</small></span>
+                            <form method="post" asp-page="/Meldungen/Meldung" asp-page-handler="ZeitLoeschen" asp-route-id="@m.Id"><input type="hidden" name="zeit" value="@z.Id"><button class="still" aria-label="Eintrag vom @Ansicht.Datum(z.Tag) entfernen">Entfernen</button></form></li>
+                    }
+                </ul>
+            }
+            <details>
+                <summary>Zeit nachtragen</summary>
+                <partial name="_Zeitformular" view-data='new ViewDataDictionary(ViewData) { ["Ziel"] = $"/meldung/{m.Id}?handler=Zeit" }' />
+            </details>
+        </section>
+        @if (offen && Model.SchonGeloest is { } geloest) {
+            <section class="karte">
+                <h2>Schon mal gelöst</h2>
+                <p class="umbruch">@geloest.Notiz</p>
+                <small><a href="/meldung/@geloest.MeldungId" data-oeffnen>@geloest.Problem</a> @geloest.Kunde, @Ansicht.Zeit(geloest.Um)</small>
+                <p><button type="button" class="verweis" data-einfuegen="@geloest.Notiz" data-ziel="notiz">In die Notiz übernehmen</button></p>
+            </section>
+        }
+        @if (Model.Termine.Count > 0) {
+            <section class="karte">
+                <h2>Nächster Termin</h2>
+                <partial name="_Terminliste" model="Model.Termine.Take(1).ToList()" />
+            </section>
+        }
+    </aside>
+</div>

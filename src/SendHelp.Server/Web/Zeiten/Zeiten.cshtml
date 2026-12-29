@@ -1,0 +1,78 @@
+@page "/zeiten"
+@model ZeitenModel
+@{
+    ViewData["Title"] = "Zeiten";
+    ViewData["Bereich"] = "zeiten";
+    ViewData["Diagramme"] = !Model.Offen;
+    var hier = "/zeiten" + Model.Auswahl(null, Model.Offen, Model.Kunde);
+    var offen = Model.Liste.Where(z => z.AbgerechnetUm is null).ToList();
+}
+<div class="kopf">
+    <h1>@(Model.Offen ? "Noch nicht abgerechnet" : $"Zeiten im {Ansicht.Monat(Model.Monat)}")</h1>
+</div>
+<div class="filter">
+    <nav class="reiter" aria-label="Zeitraum">
+        <a href="/zeiten@(Model.Auswahl(Model.Monat.AddMonths(-1), false, Model.Kunde))">Voriger Monat</a>
+        <a href="/zeiten@(Model.Auswahl(new DateOnly(Ansicht.Heute.Year, Ansicht.Heute.Month, 1), false, Model.Kunde))" aria-current="@(!Model.Offen && Model.IstAktuell ? "page" : null)">Dieser Monat</a>
+        @if (!Model.IstAktuell) {
+            <a href="/zeiten@(Model.Auswahl(Model.Monat.AddMonths(1), false, Model.Kunde))">Nächster Monat</a>
+        }
+        <a href="/zeiten@(Model.Auswahl(null, true, Model.Kunde))" aria-current="@(Model.Offen ? "page" : null)">Nicht abgerechnet</a>
+    </nav>
+    <form method="get" action="/zeiten" class="reihe" data-sofort>
+        @if (Model.Offen) {<input type="hidden" name="offen" value="true">} else {<input type="hidden" name="monat" value="@ZeitenModel.Kurz(Model.Monat)">}
+        <select name="kunde" aria-label="Kunde">
+            <option value="">Alle Kunden</option>
+            @foreach (var k in Model.Kunden) {<option value="@k.Id" selected="@(k.Id == Model.Kunde)">@k.Name</option>}
+        </select>
+        <button>Anzeigen</button>
+    </form>
+    @if (Model.Liste.Count > 0) {
+        <p class="rechts">Zusammen <b>@Zeiten.Dauer(Model.Liste.Sum(z => z.Minuten))</b>@if (!Model.Offen) {<text>, davon @Zeiten.Dauer(offen.Sum(z => z.Minuten)) nicht abgerechnet</text>}
+            <a class="knopf" href="/zeiten.csv@(Model.Auswahl(null, Model.Offen, Model.Kunde))">Als CSV</a>
+            @if (offen.Count > 0) {<a class="knopf" href="/zeiten/uebergabe@(Model.Auswahl(null, Model.Offen, Model.Kunde))">An workDiary</a>}</p>
+    }
+</div>
+@if (Model.Liste.Count == 0) {
+    <p class="leer">@(Model.Offen ? "Alles ist abgerechnet." : "In diesem Monat ist nichts eingetragen. Zeiten trägst du bei einer Meldung oder in der Kundenakte ein.")</p>
+} else {
+    if (!Model.Offen) {
+        <section class="karte mb-5">
+            <h2>Stunden je Tag</h2>
+            @Diagramm.Zeichnen(Diagrammart.Saeulen, "Erfasste Stunden je Tag", Model.JeTag, w => $"{w / 60}:{w % 60:00}", flach: true)
+        </section>
+    }
+    <form method="post" asp-page-handler="Abrechnen" class="karte rollbar">
+        <input type="hidden" name="monat" value="@ZeitenModel.Kurz(Model.Monat)">
+        <input type="hidden" name="offen" value="@(Model.Offen ? "true" : "false")">
+        <input type="hidden" name="kunde" value="@Model.Kunde">
+        <table class="daten zeitentabelle">
+            <thead><tr><th scope="col"><span class="nur-vorlesen">Auswahl</span></th><th scope="col">Tag</th><th scope="col">Wofür</th><th scope="col" class="zahl">Zeit</th><th scope="col">Stand</th><th scope="col"><span class="nur-vorlesen">Aktion</span></th></tr></thead>
+            @foreach (var kunde in Model.Liste.GroupBy(z => (z.KundeId, z.Kunde))) {
+                var gruppe = kunde.Where(z => z.AbgerechnetUm is null).Select(z => z.Id).ToList();
+                <tbody>
+                    <tr class="gruppe">
+                        <th scope="rowgroup" colspan="3"><a href="/kunden/@kunde.Key.KundeId">@kunde.Key.Kunde</a></th>
+                        <td class="zahl"><b>@Zeiten.Dauer(kunde.Sum(z => z.Minuten))</b></td>
+                        <td colspan="2" class="knopfzelle">
+                            @if (gruppe.Count > 0) {<button name="gruppe" value="@string.Join(',', gruppe)" aria-label="Alles von @kunde.Key.Kunde als abgerechnet markieren">Alles abgerechnet</button>} else {<button name="wieder" value="@string.Join(',', kunde.Select(z => z.Id))" aria-label="Abgerechnet bei @kunde.Key.Kunde zurücknehmen">Zurücknehmen</button>}
+                            <a class="knopf" href="/zeiten.csv@(Model.Auswahl(null, Model.Offen, kunde.Key.KundeId))" aria-label="Zeiten von @kunde.Key.Kunde als CSV">CSV</a>
+                        </td>
+                    </tr>
+                    @foreach (var z in kunde) {
+                        var tag = Ansicht.Datum(z.Tag);
+                        <tr>
+                            <td>@if (z.AbgerechnetUm is null) {<input type="checkbox" name="id" value="@z.Id" aria-label="@tag, @Zeiten.Dauer(z.Minuten) auswählen">}</td>
+                            <td>@tag@if (z.Beginn is { } ab) {<small>@Zeiten.Uhrtext(ab) bis @Zeiten.Uhrtext(ab.AddMinutes(z.Minuten))</small>}</td>
+                            <td>@(z.Wofuer ?? "–") @if (z.MeldungId is { } id) {<a class="nebenbei" asp-page="/Meldungen/Meldung" asp-route-id="@id">Meldung</a>}</td>
+                            <td class="zahl">@Zeiten.Dauer(z.Minuten)</td>
+                            <td>@if (z.AbgerechnetUm is { } um) {<span class="marke gut" title="@Ansicht.Zeit(um)">Abgerechnet</span>} else {<span class="leise">Offen</span>}</td>
+                            <td class="zahl"><a href="/zeit/@(z.Id)?zurueck=@Uri.EscapeDataString(hier)" aria-label="Eintrag vom @tag @(z.AbgerechnetUm is null ? "ändern" : "ansehen")">@(z.AbgerechnetUm is null ? "Ändern" : "Ansehen")</a></td>
+                        </tr>
+                    }
+                </tbody>
+            }
+        </table>
+        @if (offen.Count > 0) {<p><button>Ausgewählte als abgerechnet markieren</button></p>}
+    </form>
+}

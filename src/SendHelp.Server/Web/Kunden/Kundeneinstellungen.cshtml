@@ -1,0 +1,73 @@
+@page "/kunden/{id:long}/einstellungen"
+@model KundeneinstellungenModel
+@{
+    var k = Model.Kunde;
+    ViewData["Title"] = $"Einstellungen {k.Name}";
+    ViewData["Bereich"] = "kunden";
+}
+<partial name="_Kundenkopf" model="Model.Kopf" />
+<partial name="_Einmalig" model="Model.Neu" />
+@if (Model.Fehler is not null) {
+    <p class="fehler" role="alert">@Model.Fehler</p>
+}
+<div class="nebeneinander">
+    <section class="karte">
+        <h2 id="codes">Kundencodes</h2>
+        <p class="leise">Damit wird GetHelp auf den PCs dieses Kunden eingerichtet. Danach braucht es ihn nicht mehr, auch nicht für neue Benutzer am selben PC.</p>
+        <form method="post" asp-page-handler="Code" class="formular">
+            <partial name="_Codedauer" />
+            <button>Code erzeugen</button>
+        </form>
+        <ul class="zeilen">
+            @foreach (var c in Model.Codes) {
+                <li>
+                    <div><b>@(c.Anfang == "" ? "Früherer Code" : $"{c.Anfang}-…")</b> gilt bis @Ansicht.Zeit(c.GueltigBis)<small>@(c.Pcs == 0 ? "Noch kein PC damit eingerichtet" : c.Pcs == 1 ? "1 PC damit eingerichtet" : $"{c.Pcs} PCs damit eingerichtet")</small></div>
+                    <div class="knoepfe">
+                        <form method="post" asp-page-handler="CodeBeenden"><button name="code" value="@c.Id" title="Eingerichtete PCs bleiben angemeldet">Beenden</button></form>
+                    </div>
+                </li>
+            }
+        </ul>
+    </section>
+    <section class="karte">
+        <h2 id="pcs">PCs und Benutzer</h2>
+        @if (Model.Pcs.Count + Model.Computer.Count == 0) {
+            <p class="leer">Noch kein PC mit einem Kundencode eingerichtet.</p>
+        }
+        <ul class="zeilen" id="computer">
+            @foreach (var p in Model.Pcs) {
+                <li class="@(p.Gesperrt ? "gesperrt" : null)">
+                    <div><b>@p.Rechner</b> @if (p.Gesperrt) {<span class="marke">Gesperrt</span>}<small>Eingerichtet @Ansicht.Zeit(p.AngelegtUm), zuletzt verbunden @Ansicht.Zeit(p.ZuletztUm)</small></div>
+                    <div class="knoepfe">
+                        <form method="post" asp-page-handler="PcSperren">
+                            <input type="hidden" name="pc" value="@p.Id">
+                            <button name="sperren" value="@(p.Gesperrt ? "false" : "true")">@(p.Gesperrt ? "PC freigeben" : "PC sperren")</button>
+                        </form>
+                        <a class="knopf gefahr" href="/loeschen/pc/@p.Id">PC löschen</a>
+                    </div>
+                    <partial name="_Benutzer" model="Model.Computer.Where(c => c.GeraetId == p.Id)" />
+                </li>
+            }
+            @foreach (var ohne in Model.Computer.Where(c => c.GeraetId is null).GroupBy(c => c.Rechner, StringComparer.OrdinalIgnoreCase)) {
+                <li>
+                    <div><b>@ohne.First().Rechner</b><small>Früher angemeldet, noch ohne eigenen PC-Zugang</small></div>
+                    <partial name="_Benutzer" model="ohne" />
+                </li>
+            }
+        </ul>
+    </section>
+    <section class="karte">
+        <h2 id="alarm">Anruf bei dringenden Meldungen</h2>
+        <form method="post" asp-page-handler="Alarm" class="formular">
+            <label>Name in Anruf und E-Mail <input name="ansage" value="@k.Ansage" maxlength="@Grenzen.Name" placeholder="@k.Name"></label>
+            <p class="leise">Bei Steuerbüros und Pflegediensten besser eine Kundennummer.</p>
+            <label class="haken"><input type="checkbox" name="nachts" value="true" checked="@k.Nachts"> Auch außerhalb der Servicezeiten anrufen</label>
+            <button>Speichern</button>
+        </form>
+    </section>
+    <section class="karte">
+        <h2>Kunden löschen</h2>
+        <p>Entfernt auch Computer, Meldungen und erfasste Zeiten.</p>
+        <div><a class="knopf gefahr" href="/loeschen/kunde/@k.Id">Kunden löschen</a></div>
+    </section>
+</div>

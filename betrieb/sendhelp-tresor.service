@@ -1,0 +1,12 @@
+[Unit]
+Description=Verschlüsselter Bereich von SendHelp
+Wants=network-online.target
+After=network-online.target local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/sendhelp-tresor auf
+ExecStop=/usr/local/sbin/sendhelp-tresor zu
+# Wartet notfalls, bis die Synology da ist.
+TimeoutStartSec=infinity

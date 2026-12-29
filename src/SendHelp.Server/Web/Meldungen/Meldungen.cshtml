@@ -1,0 +1,60 @@
+@page "/meldungen"
+@model MeldungenModel
+@{
+    ViewData["Title"] = "Meldungen";
+    ViewData["Bereich"] = "leitstand";
+    var woche = Model.Woche is { } w ? Zeiten.Tagestext(w) : null;
+}
+<div class="kopf">
+    <h1>Meldungen</h1>
+    <partial name="_Umschalter" model='"alle"' />
+</div>
+<div class="filter">
+    @if (!Model.Gesucht) {
+        <nav class="reiter" aria-label="Stand">
+            @foreach (var (name, status, alle) in new (string, MeldungsStatus?, bool)[] { ("Alle", null, true), ("Offen", null, false), ("Neu", MeldungsStatus.Angekommen, false), ("In Arbeit", MeldungsStatus.Gesehen, false), ("Rückruf", MeldungsStatus.Rueckruf, false), ("Erledigt", MeldungsStatus.Erledigt, false) }) {
+                <a asp-page="/Meldungen/Meldungen" asp-route-kunde="@Model.Kunde?.Id" asp-route-dringlichkeit="@Model.Dringlichkeit" asp-route-woche="@woche" asp-route-status="@status" asp-route-alle="@(alle ? "true" : null)"
+                   aria-current="@(Model.Status == status && Model.Alle == alle ? "page" : null)">@name</a>
+            }
+        </nav>
+    }
+    <form method="get" action="/meldungen" class="reihe" data-sofort>
+        @if (Model.Alle) {<input type="hidden" name="alle" value="true">}
+        @if (Model.Gesucht) {<input type="hidden" name="gesucht" value="true">}
+        @if (Model.Status is not null) {<input type="hidden" name="status" value="@Model.Status">}
+        @if (woche is not null) {<input type="hidden" name="woche" value="@woche">}
+        <select name="kunde" aria-label="Kunde">
+            <option value="">Alle Kunden</option>
+            @foreach (var k in Model.Kunden) {<option value="@k.Id" selected="@(k.Id == Model.Kunde?.Id)">@k.Name</option>}
+        </select>
+        <select name="dringlichkeit" aria-label="Dringlichkeit">
+            <option value="">Jede Dringlichkeit</option>
+            @foreach (var d in Enum.GetValues<Dringlichkeit>()) {<option value="@d" selected="@(d == Model.Dringlichkeit)">@Ansicht.Dringlichkeitstext(d)</option>}
+        </select>
+        <button>Anzeigen</button>
+    </form>
+    <form method="post" class="suche" role="search">
+        <input type="hidden" name="kunde" value="@Model.Kunde?.Id">
+        <input type="hidden" name="dringlichkeit" value="@Model.Dringlichkeit">
+        <input type="search" name="suche" value="@Model.Suche" maxlength="@MeldungenModel.SucheZeichen" aria-label="Meldungen durchsuchen" placeholder="Text, Notiz, Kunde oder Computer">
+        <button>Suchen</button>
+    </form>
+</div>
+@if (Model.Kunde is not null) {
+    <p><a asp-page="/Kunden/Kunde" asp-route-id="@Model.Kunde.Id">Zur Kundenakte von @Model.Kunde.Name</a></p>
+}
+@if (Model.Woche is { } ab) {
+    <p>Eingegangen in der Woche ab @Ansicht.Datum(ab). <a asp-page="/Meldungen/Meldungen" asp-route-kunde="@Model.Kunde?.Id" asp-route-dringlichkeit="@Model.Dringlichkeit" asp-route-alle="true" asp-route-woche="">Alle zeigen</a></p>
+}
+@if (Model.Gesucht) {
+    <p>@(Model.Liste.Count == 1 ? "1 Treffer" : $"{Model.Liste.Count} Treffer") für „@Model.Suche“, auch unter Erledigtem.
+        <a asp-page="/Meldungen/Meldungen" asp-route-kunde="@Model.Kunde?.Id" asp-route-dringlichkeit="@Model.Dringlichkeit" asp-route-gesucht="">Suche beenden</a></p>
+} else if (Model.Liste.Count == 0) {
+    <p class="leer">@(Model.Gefiltert || Model.Status is not null ? "Dazu gibt es keine Meldungen." : Model.Alle ? "Noch keine Meldungen." : "Nichts offen.")</p>
+}
+<div id="liste" data-live class="karte flaeche" hidden="@(Model.Liste.Count == 0)">
+    <partial name="_Meldungsliste" model="Model.Liste" />
+</div>
+@if (Model.Liste.Count == Meldungen.JeAntwort) {
+    <p class="leise">Gezeigt werden höchstens @Meldungen.JeAntwort Meldungen. Ältere findest du über die Suche.</p>
+}

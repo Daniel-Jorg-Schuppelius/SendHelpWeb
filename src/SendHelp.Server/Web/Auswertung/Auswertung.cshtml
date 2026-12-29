@@ -1,0 +1,50 @@
+@page "/auswertung"
+@model AuswertungModel
+@{
+    ViewData["Title"] = "Auswertung";
+    ViewData["Bereich"] = "auswertung";
+    ViewData["Diagramme"] = true;
+    var z = Model.Zahlen;
+    var bis = Ansicht.Kurzdatum(z.VormonatBis);
+    static string Minuten(int? wert) => wert is { } w ? $"{w} Min." : "–";
+    static string Stunden(int minuten) => $"{minuten / 60}:{minuten % 60:00}";
+}
+<div class="kopf"><h1>Auswertung</h1></div>
+<dl class="kennzahlen">
+    <div><dt>Meldungen im @Ansicht.Monat(Ansicht.Heute)</dt><dd class="gross">@z.Monat.Meldungen</dd><dd>@z.Vormonat.Meldungen im Vormonat bis @bis</dd></div>
+    <div title="Nur Meldungen, die in der Servicezeit kamen"><dt>Mittlere Reaktion</dt><dd class="gross">@Minuten(z.Monat.Reaktion)</dd><dd>@Minuten(z.Vormonat.Reaktion) im Vormonat bis @bis</dd></div>
+    <div><dt>Erfasste Zeit</dt><dd class="gross">@Zeiten.Dauer(z.Monat.Minuten)</dd><dd>@Zeiten.Dauer(z.Vormonat.Minuten) im Vormonat bis @bis</dd></div>
+    <div><dt>Meiste Zeit</dt>@if (z.MeisteZeit is { } meiste) {<dd class="gross name"><a href="@meiste.Ziel">@meiste.Name</a></dd><dd>@Zeiten.Dauer(meiste.Wert ?? 0)</dd>} else {<dd class="gross">–</dd><dd>Noch nichts erfasst</dd>}</div>
+</dl>
+<div class="grid gap-5 xl:grid-cols-6">
+    <section class="karte xl:col-span-4">
+        <h2>Meldungen je Kalenderwoche</h2>
+        <p class="legende"><span class="dringend">kann nicht arbeiten</span><span>übrige</span></p>
+        @Diagramm.Zeichnen(Diagrammart.Saeulen, "Meldungen je Kalenderwoche", z.Meldungen, w => $"{w}")
+    </section>
+    <section class="karte xl:col-span-2">
+        <h2>Meldungen je Kunde, zwölf Wochen</h2>
+        @if (z.JeKunde.Count == 0) {
+            <p class="leer">In den letzten zwölf Wochen kam nichts.</p>
+        } else {
+            <p class="legende"><span class="dringend">kann nicht arbeiten</span><span>übrige</span></p>
+            @Diagramm.Zeichnen(Diagrammart.Balken, "Meldungen je Kunde", z.JeKunde, w => $"{w}")
+        }
+    </section>
+    <section class="karte xl:col-span-2">
+        <h2>Erfasste Stunden je Monat</h2>
+        @Diagramm.Zeichnen(Diagrammart.Saeulen, "Erfasste Stunden je Monat", z.Minuten, Stunden)
+    </section>
+    <section class="karte xl:col-span-2">
+        <h2>Wann Meldungen kommen</h2>
+        @Diagramm.Zeichnen(Diagrammart.Saeulen, "Meldungen nach Uhrzeit, zwölf Wochen", z.JeStunde, w => $"{w}")
+    </section>
+    <section class="karte xl:col-span-2">
+        <h2>Mittlere Reaktion je Woche, in Minuten</h2>
+        @if (z.Reaktion.All(p => p.Wert is null)) {
+            <p class="leer">Noch keine Reaktion innerhalb der Servicezeit.</p>
+        } else {
+            @Diagramm.Zeichnen(Diagrammart.Linie, "Mittlere Reaktion je Woche", z.Reaktion, w => Minuten(w))
+        }
+    </section>
+</div>

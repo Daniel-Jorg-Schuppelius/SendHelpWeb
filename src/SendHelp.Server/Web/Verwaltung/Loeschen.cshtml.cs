@@ -1,0 +1,74 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+
+namespace SendHelp.Server.Web;
+
+/// <summary>Eine Seite für alles Endgültige: zeigt, was wegfällt, und verlangt den Einmalcode.</summary>
+public sealed class LoeschenModel(
+    Kunden kunden, Geraete geraete, Arbeitsplaetze arbeitsplaetze, Empfaengerzugaenge empfaenger, Zugangsloeschung loeschung, Bestaetigung bestaetigung) : PageModel {
+    public string Titel { get; private set; } = "";
+    public string Name { get; private set; } = "";
+    public IReadOnlyList<string> Folgen { get; private set; } = [];
+    public string Zurueck { get; private set; } = "";
+    public string? Fehler { get; private set; }
+
+    public IActionResult OnGet(string art, long id) => Laden(art, id) ? Page() : NotFound();
+
+    /// <param name="name">Was auf der Seite stand. Nummern vergibt die Datenbank nach dem Löschen neu.</param>
+    public IActionResult OnPost(string art, long id, string? name, string? code) {
+        if (!Laden(art, id) || name != Name) {
+            return NotFound();
+        }
+        if ((Fehler = bestaetigung.Fehler(HttpContext, code)) is not null) {
+            return Page();
+        }
+        switch (art) {
+            case "kunde":
+                loeschung.KundeLoeschen(Name);
+                break;
+            case "computer":
+                loeschung.ArbeitsplatzLoeschen(id);
+                break;
+            case "pc":
+                loeschung.GeraetLoeschen(id);
+                break;
+            default:
+                empfaenger.Loeschen(id);
+                break;
+        }
+        loeschung.ResteEntfernen(); // Klappt es gerade nicht, holt es der Dienst innerhalb einer Stunde nach.
+        return LocalRedirect(art == "kunde" ? "/kunden" : Zurueck);
+    }
+
+    private bool Laden(string art, long id) {
+        switch (art) {
+            case "kunde" when kunden.Lesen(id) is { } k: {
+                var u = loeschung.KundeUmfang(k.Name)!;
+                (Titel, Name, Zurueck) = ("Kunden löschen", k.Name, $"/kunden/{id}");
+                Folgen = [$"Computer: {u.Arbeitsplaetze}. Sie können sofort nichts mehr melden.", $"Meldungen: {u.Meldungen}, davon {u.Offene} offen",
+                    $"Erfasste Zeit: {Zeiten.Dauer(u.Minuten)} Lade die Listen vorher herunter, wenn du sie noch brauchst.", $"Termine: {u.Termine}", "Kontakt, Notizen und Kundencode"];
+                return true;
+            }
+            case "computer" when arbeitsplaetze.Liste().Find(a => a.Id == id) is { } a: {
+                var u = loeschung.ArbeitsplatzUmfang(id);
+                (Titel, Name) = ("Computer löschen", $"{a.Rechner}, {a.Benutzer} ({a.Kunde})");
+                Zurueck = kunden.Liste().Find(k => k.Name == a.Kunde) is { } k ? $"/kunden/{k.Id}" : "/kunden";
+                Folgen = [$"Meldungen: {u.Meldungen}, davon {u.Offene} offen", "Der Zugang gilt sofort nicht mehr.", "Erfasste Zeiten bleiben beim Kunden."];
+                return true;
+            }
+            case "pc" when geraete.Lesen(id) is { } g && kunden.Lesen(g.KundeId) is { } k: {
+                var u = loeschung.GeraetUmfang(id);
+                (Titel, Name, Zurueck) = ("PC löschen", $"{g.Rechner} ({k.Name})", $"/kunden/{k.Id}/einstellungen");
+                Folgen = [$"Benutzer: {u.Arbeitsplaetze}. Niemand kann von diesem PC noch etwas melden.", $"Meldungen: {u.Meldungen}, davon {u.Offene} offen",
+                    "Zum Wiederanmelden muss GetHelp dort mit einem neuen Kundencode installiert werden.", "Erfasste Zeiten bleiben beim Kunden."];
+                return true;
+            }
+            case "empfaenger" when empfaenger.Liste().Find(e => e.Id == id) is { } e:
+                (Titel, Name, Zurueck) = ("Empfänger löschen", e.Name, "/verwaltung");
+                Folgen = ["Der Schlüssel gilt sofort nicht mehr.", "Meldungen kommen an diesem PC nicht mehr an."];
+                return true;
+            default:
+                return false;
+        }
+    }
+}

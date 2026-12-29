@@ -1,0 +1,17 @@
+@* Klebt unten am Gespräch. Das Menü für den Rückruf hat ein eigenes Formular, deshalb steht der Knopf zum Senden außerhalb und verweist auf seines. *@
+@model Einzelansicht
+@{
+    var m = Model.Einzelheiten.Meldung;
+}
+<div class="eingabe textfeld">
+    <form method="post" asp-page="/Meldungen/Meldung" asp-page-handler="Rueckfrage" asp-route-id="@m.Id" id="rueckfrage">
+        <input type="hidden" name="kennung" value="@Guid.NewGuid()">
+        <label for="rueckfragetext" class="nur-vorlesen">Nachricht an den Kunden</label>
+        <textarea id="rueckfragetext" name="text" rows="2" maxlength="@Grenzen.Nachricht" placeholder="Nachricht an @(Model.Einzelheiten.Benutzer.Length > 0 ? Model.Einzelheiten.Benutzer : "den Kunden")" required>@Model.Rueckfrage</textarea>
+    </form>
+    <div class="eingabeleiste">
+        <partial name="_Bausteine" model="Model.Antworten" />
+        <partial name="_Rueckruf" model="Model" />
+        <button form="rueckfrage" class="abgesetzt @(m.Status == MeldungsStatus.Angekommen ? null : "haupt")">Senden</button>
+    </div>
+</div>

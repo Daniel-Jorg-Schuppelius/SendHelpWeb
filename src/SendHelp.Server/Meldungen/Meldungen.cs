@@ -1,0 +1,417 @@
+using System.Text.Json;
+using SendHelp.Server.Vertrag;
+using Microsoft.Data.Sqlite;
+
+namespace SendHelp.Server;
+
+public sealed record VerlaufZeile(DateTime Um, MeldungsStatus Status, Weg? Per);
+
+public sealed record MeldungEinzelheiten(
+    BetreuerMeldung Meldung, string Rechner, string Benutzer, Diagnose? Diagnose, IReadOnlyList<VerlaufZeile> Verlauf,
+    int Anrufe, DateTime? LetzterAnruf, DateTime? MailUm, long KundeId, string? Notiz, Herkunft? Herkunft, long PlatzId);
+
+/// <summary>Woher eine Meldung kam, die der Betreuer selbst angelegt hat. Der Kunde sieht sie nicht.</summary>
+public enum Herkunft { Telefon, Mail, Persoenlich }
+
+/// <summary>Was die Leiste auf jeder Seite wissen muss.</summary>
+/// <param name="Antwort">Nummer der letzten ungelesenen Antwort des Kunden, sonst 0.</param>
+public sealed record OffeneKurz(Guid Id, bool Neu, bool Dringend, int Antwort);
+
+/// <summary>Eine Meldung in den Listen der Webübersicht, mit allem, was man vor dem Öffnen wissen will.</summary>
+/// <param name="KundeTelefon">Aus der Kundenakte, falls in der Meldung keine Rückrufnummer steht.</param>
+/// <param name="Rechner">Leer, wenn der Betreuer die Meldung ohne Computer angelegt hat.</param>
+/// <param name="Minuten">Erfasste Zeit zu dieser Meldung.</param>
+/// <param name="Gefragt">Die letzte Nachricht ist eine Rückfrage, der Kunde ist dran.</param>
+public sealed record Listenzeile(
+    BetreuerMeldung Meldung, long KundeId, string? KundeTelefon, string Rechner, string Benutzer, IReadOnlyList<string> Auffaellig, string? Notiz, int Minuten, Herkunft? Herkunft, bool Gefragt);
+
+/// <summary>Speichert Meldungen und wacht über die Reihenfolge der Status.</summary>
+public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Grenzwerte grenzen) {
+    public const int JeAntwort = 200;
+    private static readonly TimeSpan AlarmFenster = TimeSpan.FromMinutes(10);
+
+    private DateTime Jetzt => uhr.GetUtcNow().UtcDateTime;
+
+    /// <returns>Die Auskunft und ob die Meldung neu ist. Eine schon bekannte Id legt nichts an.</returns>
+    public (MeldungAuskunft Auskunft, bool Neu) Anlegen(Arbeitsplatz platz, NeueMeldung meldung) {
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        var id = meldung.Id.ToString();
+        var besitzer = db.Wert<long>("SELECT arbeitsplatz_id FROM meldungen WHERE id = $id", ("$id", id));
+        if (besitzer == platz.Id) {
+            return (AuskunftZu(db, platz, id), false);
+        }
+        if (besitzer != 0) {
+            throw ApiFehler.Konflikt("Diese Id ist schon vergeben.");
+        }
+        AlarmeBegrenzen(db, platz);
+
+        var jetzt = Jetzt;
+        // Eine falsch gehende Uhr beim Kunden soll keine Meldung aus der Zukunft erzeugen.
+        var geschrieben = meldung.GeschriebenUm!.Value.UtcDateTime;
+        geschrieben = geschrieben > jetzt ? jetzt : geschrieben;
+        db.Ausfuehren("""
+            INSERT INTO meldungen (id, arbeitsplatz_id, geschrieben_um, eingegangen_um, dringlichkeit, text, rueckruf, mail,
+                                   diagnose, abgleichnummer, status, status_um, stand)
+            VALUES ($id, $platz, $geschrieben, $jetzt, $dringlichkeit, $text, $rueckruf, $mail,
+                    $diagnose, $abgleich, $status, $jetzt, $stand)
+            """,
+            ("$id", id), ("$platz", platz.Id), ("$geschrieben", geschrieben.Millisekunden()), ("$jetzt", jetzt.Millisekunden()),
+            ("$dringlichkeit", meldung.Dringlichkeit!.Value.ToString()), ("$text", meldung.Text!.Trim()),
+            ("$rueckruf", string.IsNullOrWhiteSpace(meldung.Rueckruf) ? null : meldung.Rueckruf.Trim()),
+            ("$mail", string.IsNullOrWhiteSpace(meldung.Mail) ? null : meldung.Mail.Trim()),
+            ("$diagnose", meldung.Diagnose is { ValueKind: JsonValueKind.Object } d ? d.GetRawText() : null),
+            ("$abgleich", Schluessel.NeueAbgleichnummer()), ("$status", nameof(MeldungsStatus.Angekommen)),
+            ("$stand", NaechsterStand(db)));
+        VerlaufSchreiben(db, id, MeldungsStatus.Angekommen, null);
+        var auskunft = AuskunftZu(db, platz, id);
+        tx.Commit();
+        return (auskunft, true);
+    }
+
+    /// <summary>
+    /// Ein Anruf oder eine Mail, vom Betreuer selbst notiert. Sie gilt sofort als gesehen und löst keinen Alarm aus.
+    /// </summary>
+    /// <param name="platz">Null, wenn es um keinen bestimmten Computer geht.</param>
+    /// <returns>Null, wenn es Kunde oder Computer nicht gibt.</returns>
+    public Guid? SelbstAnlegen(long kunde, long? platz, Herkunft herkunft, Dringlichkeit dringlichkeit, string text, string? rueckruf) {
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        var jetzt = Jetzt.Millisekunden();
+        if (platz is { } gewaehlt) {
+            if (db.Wert<long>("SELECT COUNT(*) FROM arbeitsplaetze WHERE id = $id AND kunde_id = $kunde AND intern = 0", ("$id", gewaehlt), ("$kunde", kunde)) == 0) {
+                return null;
+            }
+        } else if (db.Wert<long>("SELECT COUNT(*) FROM kunden WHERE id = $id", ("$id", kunde)) == 0) {
+            return null;
+        } else {
+            platz = db.Zeilen("SELECT id FROM arbeitsplaetze WHERE kunde_id = $kunde AND intern = 1", z => (long?)z.GetInt64(0), ("$kunde", kunde)).FirstOrDefault()
+                // Den Schlüssel dazu kennt niemand, und gesperrt ist der Platz auch.
+                ?? db.Wert<long>("""
+                    INSERT INTO arbeitsplaetze (kunde_id, rechner, benutzer, schluessel_hash, angelegt_um, zuletzt_um, gesperrt, intern)
+                    VALUES ($kunde, '', '', $hash, $jetzt, $jetzt, 1, 1) RETURNING id
+                    """, ("$kunde", kunde), ("$hash", Schluessel.Hash(Schluessel.Neu())), ("$jetzt", jetzt));
+        }
+        var id = Guid.NewGuid();
+        db.Ausfuehren("""
+            INSERT INTO meldungen (id, arbeitsplatz_id, geschrieben_um, eingegangen_um, dringlichkeit, text, rueckruf,
+                                   abgleichnummer, status, status_um, bestaetigt_per, stand, herkunft)
+            VALUES ($id, $platz, $jetzt, $jetzt, $dringlichkeit, $text, $rueckruf, '', $status, $jetzt, $per, $stand, $herkunft)
+            """,
+            ("$id", id.ToString()), ("$platz", platz), ("$jetzt", jetzt), ("$dringlichkeit", dringlichkeit.ToString()), ("$text", text.Trim()),
+            ("$rueckruf", string.IsNullOrWhiteSpace(rueckruf) ? null : rueckruf.Trim()), ("$status", nameof(MeldungsStatus.Gesehen)),
+            ("$per", nameof(Weg.Pc)), ("$stand", NaechsterStand(db)), ("$herkunft", herkunft.ToString()));
+        // Nicht "Angekommen": Das zählte auf die Grenze, ab der Meldungen des Kunden abgewiesen werden.
+        VerlaufSchreiben(db, id.ToString(), MeldungsStatus.Gesehen, Weg.Pc);
+        tx.Commit();
+        return id;
+    }
+
+    /// <param name="bekannt">Nummer der letzten Nachricht, die der Client schon gespeichert hat.</param>
+    public MeldungAuskunft Auskunft(Arbeitsplatz platz, Guid id, int bekannt = 0) {
+        using var db = datenbank.Oeffnen();
+        var auskunft = AuskunftZu(db, platz, id.ToString());
+        // Erst nachsehen: Clients fragen alle zehn Sekunden, und Schreiben sperrt die Datenbank.
+        if (bekannt > 0 && db.Wert<long>("SELECT COUNT(*) FROM nachrichten WHERE meldung_id = $id AND vom_kunden = 0 AND nr <= $bis AND angekommen_um IS NULL",
+                ("$id", id.ToString()), ("$bis", bekannt)) > 0) {
+            using var tx = db.BeginTransaction();
+            FragenAngekommen(db, id, bekannt);
+            NeuerStand(db, id);
+            tx.Commit();
+        }
+        return auskunft;
+    }
+
+    /// <summary>"Problem besteht noch". Ist die Meldung ohnehin offen, bleibt alles, wie es ist.</summary>
+    public MeldungAuskunft WiederOeffnen(Arbeitsplatz platz, Guid id) {
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        if (AuskunftZu(db, platz, id.ToString()).Status == MeldungsStatus.Erledigt) {
+            AlarmeBegrenzen(db, platz);
+            StatusSchreiben(db, id.ToString(), MeldungsStatus.Angekommen, null, null, null);
+        }
+        var auskunft = AuskunftZu(db, platz, id.ToString());
+        tx.Commit();
+        return auskunft;
+    }
+
+    public void ScreenshotSpeichern(Arbeitsplatz platz, Guid id, string typ, byte[] daten) {
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        if (AuskunftZu(db, platz, id.ToString()).Status == MeldungsStatus.Erledigt) {
+            throw ApiFehler.Konflikt("Die Meldung ist schon erledigt.");
+        }
+        db.Ausfuehren("INSERT OR REPLACE INTO screenshots (meldung_id, typ, daten) VALUES ($id, $typ, $daten)",
+            ("$id", id.ToString()), ("$typ", typ), ("$daten", daten));
+        NeuerStand(db, id);
+        tx.Commit();
+    }
+
+    /// <summary>
+    /// Alles, was sich seit einem Stand geändert hat. Stand 0 liefert nur Offenes: Wer den Empfänger
+    /// startet, will nicht alles Erledigte sehen. Gelöschte Meldungen kommen als erledigt, ohne jeden Inhalt.
+    /// </summary>
+    public BetreuerListe Seit(long seit) {
+        using var db = datenbank.Oeffnen();
+        // Zähler und Zeilen müssen zusammenpassen, sonst ginge eine Meldung dazwischen verloren.
+        using var tx = db.BeginTransaction(deferred: true);
+        var stand = db.Wert<long>("SELECT stand FROM zaehler");
+        var zeilen = db.Zeilen($"""
+            {BetreuerSpalten}
+            WHERE m.stand > $seit AND ($seit > 0 OR m.status <> 'Erledigt')
+            ORDER BY m.stand LIMIT {JeAntwort + 1}
+            """,
+            z => (Stand: z.GetInt64(z.GetOrdinal("stand")), Meldung: BetreuerMeldungLesen(z)), ("$seit", seit));
+        if (seit > 0) {
+            zeilen.AddRange(db.Zeilen($"SELECT stand, meldung_id, um FROM entfernt WHERE stand > $seit ORDER BY stand LIMIT {JeAntwort + 1}",
+                z => (z.GetInt64(0), Entfernt(Guid.Parse(z.GetString(1)), z.Zeit("um"))), ("$seit", seit)));
+            zeilen = [.. zeilen.OrderBy(z => z.Stand).Take(JeAntwort + 1)];
+        }
+        var weitere = zeilen.Count > JeAntwort;
+        if (weitere) {
+            zeilen.RemoveAt(JeAntwort);
+            stand = zeilen[^1].Stand;
+        }
+        return new BetreuerListe(stand, weitere, [.. zeilen.Select(z => MitGespraech(db, z.Meldung))]);
+    }
+
+    /// <summary>
+    /// Für die Webübersicht. Nur Offenes: neue Meldungen von Kunden, die nicht arbeiten können, Antworten und überfällige Rückrufe, dann übriges Unbeantwortetes, jeweils Dringendes und lange Wartendes zuerst.
+    /// Sonst das zuletzt Eingegangene, auch Erledigtes.
+    /// </summary>
+    /// <param name="suche">Alle Wörter müssen vorkommen, irgendwo in Text, Notiz, Hinweis, Nachrichten, Kunde, Rechner oder Benutzer.</param>
+    /// <param name="zeitraum">Eingegangen ab Von und vor Bis, in UTC.</param>
+    public List<Listenzeile> Liste(bool nurOffene, long? kunde = null, string? suche = null, (DateTime Von, DateTime Bis)? zeitraum = null, int hoechstens = JeAntwort,
+        Dringlichkeit? dringlichkeit = null, MeldungsStatus? status = null) {
+        using var db = datenbank.Oeffnen();
+        // Das LIKE von SQLite kennt bei Umlauten keine Groß- und Kleinschreibung.
+        db.CreateFunction("passt", (string text, string gesucht) => Kunden.Passt(text, gesucht));
+        return db.Zeilen($"""
+            {BetreuerSpalten}
+            WHERE ($offen = 0 OR m.status <> 'Erledigt') AND ($kunde IS NULL OR k.id = $kunde)
+                AND ($suche IS NULL OR passt(concat_ws(char(10), m.text, m.notiz, m.hinweis, k.name, a.rechner, a.benutzer,
+                    (SELECT group_concat(text, char(10)) FROM nachrichten n WHERE n.meldung_id = m.id)), $suche))
+                AND ($dringlichkeit IS NULL OR m.dringlichkeit = $dringlichkeit) AND ($status IS NULL OR m.status = $status)
+                AND ($von IS NULL OR m.eingegangen_um >= $von AND m.eingegangen_um < $bis)
+            ORDER BY CASE WHEN $offen = 0 OR antwort_um IS NOT NULL THEN 0 WHEN m.status = 'Rueckruf' AND m.rueckruf_um < $jetzt THEN 0
+                          WHEN m.status = 'Angekommen' THEN CASE m.dringlichkeit WHEN 'Arbeitsunfaehig' THEN 0 ELSE 1 END ELSE 2 END,
+                     CASE WHEN $offen = 0 THEN 0 WHEN m.dringlichkeit = 'Arbeitsunfaehig' THEN 0 WHEN m.dringlichkeit = 'Stoert' THEN 1 ELSE 2 END,
+                     CASE WHEN $offen = 0 THEN -m.eingegangen_um ELSE COALESCE(m.rueckruf_um, m.status_um) END LIMIT $n
+            """, ListenzeileLesen, ("$offen", nurOffene ? 1 : 0), ("$kunde", kunde), ("$suche", string.IsNullOrWhiteSpace(suche) ? null : suche),
+            ("$von", zeitraum?.Von.Millisekunden()), ("$bis", zeitraum?.Bis.Millisekunden()), ("$jetzt", Jetzt.Millisekunden()), ("$n", hoechstens),
+            ("$dringlichkeit", dringlichkeit?.ToString()), ("$status", status?.ToString()));
+    }
+
+    public int Anzahl(long kunde) {
+        using var db = datenbank.Oeffnen();
+        return (int)db.Wert<long>("SELECT COUNT(*) FROM meldungen m JOIN arbeitsplaetze a ON a.id = m.arbeitsplatz_id WHERE a.kunde_id = $kunde", ("$kunde", kunde));
+    }
+
+    public List<Listenzeile> ErledigtSeit(DateTime ab, int hoechstens) {
+        using var db = datenbank.Oeffnen();
+        return db.Zeilen(BetreuerSpalten + " WHERE m.status = 'Erledigt' AND m.status_um >= $ab ORDER BY m.status_um DESC LIMIT $n",
+            ListenzeileLesen, ("$ab", ab.Millisekunden()), ("$n", hoechstens));
+    }
+
+    /// <summary>
+    /// Was derselbe Computer sonst gemeldet hat, egal unter welchem Benutzer. Das Neueste zuerst. Geht es um keinen
+    /// bestimmten Computer, dann alles von diesem Kunden.
+    /// </summary>
+    public List<Listenzeile> VomSelbenComputer(MeldungEinzelheiten meldung, int hoechstens) {
+        using var db = datenbank.Oeffnen();
+        return db.Zeilen(BetreuerSpalten + " WHERE k.id = $kunde AND ($rechner = '' OR a.rechner = $rechner COLLATE NOCASE) AND m.id <> $id ORDER BY m.eingegangen_um DESC LIMIT $n",
+            ListenzeileLesen, ("$kunde", meldung.KundeId), ("$rechner", meldung.Rechner), ("$id", meldung.Meldung.Id.ToString()), ("$n", hoechstens));
+    }
+
+    /// <summary>Eine Notiz nur für den Betreuer. Kunde und Empfänger bekommen sie nie.</summary>
+    public bool NotizSetzen(Guid id, string? notiz) {
+        using var db = datenbank.Oeffnen();
+        return db.Ausfuehren("UPDATE meldungen SET notiz = $notiz WHERE id = $id",
+            ("$id", id.ToString()), ("$notiz", string.IsNullOrWhiteSpace(notiz) ? null : notiz.Trim())) == 1;
+    }
+
+    public List<OffeneKurz> OffeneKurz() {
+        using var db = datenbank.Oeffnen();
+        return db.Zeilen("""
+            SELECT id, status = 'Angekommen', dringlichkeit = 'Arbeitsunfaehig',
+                   (SELECT COALESCE(MAX(nr), 0) FROM nachrichten n WHERE n.meldung_id = m.id AND n.vom_kunden = 1 AND n.angekommen_um IS NULL)
+            FROM meldungen m WHERE status <> 'Erledigt'
+            """,
+            z => new OffeneKurz(Guid.Parse(z.GetString(0)), z.GetInt64(1) != 0, z.GetInt64(2) != 0, z.GetInt32(3)));
+    }
+
+    public MeldungEinzelheiten? Einzelheiten(Guid id) {
+        using var db = datenbank.Oeffnen();
+        var verlauf = db.Zeilen("SELECT um, status, per FROM verlauf WHERE meldung_id = $id ORDER BY id",
+            z => new VerlaufZeile(z.Zeit("um"), Enum.Parse<MeldungsStatus>(z.Text("status")),
+                z.TextOderNull("per") is { } per ? Enum.Parse<Weg>(per) : null), ("$id", id.ToString()));
+        var alarm = db.Zeilen("SELECT anrufe, letzter_um, mail_um FROM alarme WHERE meldung_id = $id",
+            z => (Anrufe: z.GetInt32(0), Letzter: z.ZeitOderNull("letzter_um"), Mail: z.ZeitOderNull("mail_um")), ("$id", id.ToString())).FirstOrDefault();
+        return db.Zeilen(BetreuerSpalten + " WHERE m.id = $id",
+            z => new MeldungEinzelheiten(BetreuerMeldungLesen(z), z.Text("rechner"), z.Text("benutzer"),
+                Fernwartung.DiagnoseLesen(z.TextOderNull("diagnose")), verlauf,
+                alarm.Anrufe, alarm.Letzter, alarm.Mail, z.GetInt64(z.GetOrdinal("kunde_id")), z.TextOderNull("notiz"),
+                HerkunftLesen(z), z.GetInt64(z.GetOrdinal("arbeitsplatz_id"))), ("$id", id.ToString())).FirstOrDefault();
+    }
+
+    public Computerangaben Computer(Guid id) {
+        using var db = datenbank.Oeffnen();
+        return db.Zeilen("""
+            SELECT a.rechner, a.benutzer, d.eingegangen_um AS diagnose_um, d.diagnose FROM meldungen m
+            JOIN arbeitsplaetze a ON a.id = m.arbeitsplatz_id AND a.intern = 0
+            LEFT JOIN meldungen d ON d.id = (SELECT id FROM meldungen x WHERE x.arbeitsplatz_id = m.arbeitsplatz_id AND x.diagnose IS NOT NULL
+                AND x.eingegangen_um <= m.eingegangen_um ORDER BY x.id = m.id DESC, x.eingegangen_um DESC LIMIT 1)
+            WHERE m.id = $id
+            """, z => {
+                var diagnose = Fernwartung.DiagnoseLesen(z.TextOderNull("diagnose"));
+                return new Computerangaben(z.Text("rechner"), z.Text("benutzer"), diagnose is null ? null : z.ZeitOderNull("diagnose_um"),
+                    Kunden.Auffaelliges(diagnose), diagnose?.Gruppen ?? []);
+            }, ("$id", id.ToString())).FirstOrDefault() ?? throw ApiFehler.Unbekannt();
+    }
+
+    public (string Typ, byte[] Daten)? Bild(Guid id) {
+        using var db = datenbank.Oeffnen();
+        var bild = db.Zeilen("SELECT typ, daten FROM screenshots WHERE meldung_id = $id",
+            z => (z.GetString(0), z.GetFieldValue<byte[]>(1)), ("$id", id.ToString()));
+        return bild.Count > 0 ? bild[0] : null;
+    }
+
+    public BetreuerMeldung StatusSetzen(Guid id, MeldungsStatus neu, DateTime? rueckrufUm, string? hinweis, Weg per) {
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        var alt = BetreuerMeldungZu(db, id);
+        var erlaubt = (alt.Status, neu) switch {
+            (MeldungsStatus.Erledigt, _) => false,
+            (_, MeldungsStatus.Rueckruf or MeldungsStatus.Erledigt) => true,
+            (MeldungsStatus.Angekommen, MeldungsStatus.Gesehen) => true,
+            // Am Telefon bestätigt, jetzt am PC gelesen: Das darf der Kunde erfahren.
+            (MeldungsStatus.Gesehen, MeldungsStatus.Gesehen) => alt.BestaetigtPer == Weg.Telefon && per == Weg.Pc,
+            _ => false,
+        };
+        if (erlaubt) {
+            StatusSchreiben(db, id.ToString(), neu, per, rueckrufUm, hinweis);
+        } else if (neu == MeldungsStatus.Gesehen && alt is { AntwortUm: not null, Status: not MeldungsStatus.Erledigt }) {
+            // Gemeint ist die Antwort des Kunden. Ein zugesagter Rückruf bleibt dabei stehen.
+            AntwortenGelesen(db, id.ToString());
+            NeuerStand(db, id);
+        } else if (alt.Status != neu) {
+            throw ApiFehler.Konflikt($"Die Meldung steht schon auf \"{alt.Status}\".");
+        }
+        var ergebnis = MitGespraech(db, BetreuerMeldungZu(db, id));
+        tx.Commit();
+        if (alt.HatScreenshot && !ergebnis.HatScreenshot) {
+            datenbank.WalLeeren(); // Sonst stünde das gelöschte Bild noch bis zu einer Stunde in der Begleitdatei.
+        }
+        return ergebnis;
+    }
+
+    /// <summary>
+    /// Zeigt dem Kunden einen Termin oder dessen Absage in seiner Meldung. Damit ist sie beantwortet und ein zugesagter
+    /// Rückruf eingelöst. Erledigtes bleibt, wie es ist.
+    /// </summary>
+    public void TerminMitteilen(Guid id, string hinweis) {
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        if (BetreuerMeldungZu(db, id).Status != MeldungsStatus.Erledigt) {
+            StatusSchreiben(db, id.ToString(), MeldungsStatus.Gesehen, Weg.Pc, null, hinweis);
+        }
+        tx.Commit();
+    }
+
+    /// <summary>Setzt nur, was noch unbeantwortet ist: Was am PC inzwischen zugesagt wurde, gilt mehr als die Taste.</summary>
+    public void AmTelefonBestaetigt(IEnumerable<Guid> ids, MeldungsStatus status, DateTime? rueckrufUm) {
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        // Während des Anrufs kann eine Meldung auch gelöscht worden sein.
+        foreach (var id in ids.Where(i => db.Wert<string>("SELECT status FROM meldungen WHERE id = $id", ("$id", i.ToString())) == nameof(MeldungsStatus.Angekommen))) {
+            StatusSchreiben(db, id.ToString(), status, Weg.Telefon, rueckrufUm, null);
+        }
+        tx.Commit();
+    }
+
+    // Gezählt wird, was beim Betreuer Alarm auslöst: neue und wieder geöffnete Meldungen.
+    private void AlarmeBegrenzen(SqliteConnection db, Arbeitsplatz platz) {
+        const string zaehlen = """
+            SELECT COUNT(*) FROM verlauf v JOIN meldungen m ON m.id = v.meldung_id
+            JOIN arbeitsplaetze a ON a.id = m.arbeitsplatz_id
+            WHERE v.status = 'Angekommen' AND v.um > $ab AND
+            """;
+        var ab = ("$ab", (object?)(Jetzt - AlarmFenster).Millisekunden());
+        if (db.Wert<long>(zaehlen + " a.id = $platz", ab, ("$platz", platz.Id)) >= grenzen.AlarmeJeArbeitsplatz ||
+            db.Wert<long>(zaehlen + " a.kunde_id = $kunde", ab, ("$kunde", platz.KundeId)) >= grenzen.AlarmeJeKunde) {
+            throw ApiFehler.ZuViele("Zu viele Meldungen in kurzer Zeit. Bitte anrufen.", (int)AlarmFenster.TotalSeconds);
+        }
+    }
+
+    private void StatusSchreiben(
+        SqliteConnection db, string id, MeldungsStatus status, Weg? per, DateTime? rueckrufUm, string? hinweis) {
+        db.Ausfuehren("""
+            UPDATE meldungen SET status = $status, status_um = $jetzt, bestaetigt_per = $per,
+                rueckruf_um = $rueckruf, hinweis = $hinweis, stand = $stand WHERE id = $id
+            """,
+            ("$id", id), ("$status", status.ToString()), ("$jetzt", Jetzt.Millisekunden()), ("$per", per?.ToString()),
+            ("$rueckruf", rueckrufUm?.Millisekunden()), ("$hinweis", string.IsNullOrWhiteSpace(hinweis) ? null : hinweis.Trim()),
+            ("$stand", NaechsterStand(db)));
+        VerlaufSchreiben(db, id, status, per);
+        // Das Bild hilft nur beim Beheben. Danach braucht es niemand mehr.
+        if (status == MeldungsStatus.Erledigt) {
+            db.Ausfuehren("DELETE FROM screenshots WHERE meldung_id = $id", ("$id", id));
+        }
+        // Am Telefon hört der Betreuer nur, dass es etwas gibt.
+        if (per == Weg.Pc) {
+            AntwortenGelesen(db, id);
+        }
+    }
+
+    private void VerlaufSchreiben(SqliteConnection db, string id, MeldungsStatus status, Weg? per) =>
+        db.Ausfuehren("INSERT INTO verlauf (meldung_id, um, status, per) VALUES ($id, $um, $status, $per)",
+            ("$id", id), ("$um", Jetzt.Millisekunden()), ("$status", status.ToString()), ("$per", per?.ToString()));
+
+    private static long NaechsterStand(SqliteConnection db) =>
+        db.Wert<long>("UPDATE zaehler SET stand = stand + 1 RETURNING stand");
+
+    private static MeldungAuskunft AuskunftZu(SqliteConnection db, Arbeitsplatz platz, string id) =>
+        db.Zeilen("SELECT * FROM meldungen WHERE id = $id AND arbeitsplatz_id = $platz",
+            z => new MeldungAuskunft(Guid.Parse(z.Text("id")), Enum.Parse<MeldungsStatus>(z.Text("status")), z.Zeit("status_um"),
+                WegLesen(z), z.Text("abgleichnummer"), z.ZeitOderNull("rueckruf_um"), z.TextOderNull("hinweis")) {
+                Nachrichten = db.Zeilen("SELECT * FROM nachrichten WHERE meldung_id = $id ORDER BY nr", NachrichtLesen, ("$id", id)) is { Count: > 0 } nachrichten ? nachrichten : null,
+            },
+            ("$id", id), ("$platz", platz.Id)).FirstOrDefault() ?? throw ApiFehler.Unbekannt();
+
+    private const string BetreuerSpalten = """
+        SELECT m.*, k.name AS kunde, k.id AS kunde_id, k.telefon AS kunde_telefon, a.rechner, a.benutzer, a.intern,
+               EXISTS (SELECT 1 FROM screenshots s WHERE s.meldung_id = m.id) AS hat_screenshot,
+               (SELECT COALESCE(SUM(minuten), 0) FROM zeiten z WHERE z.meldung_id = m.id) AS minuten,
+               (SELECT group_concat(text, char(10) ORDER BY nr) FROM nachrichten n WHERE n.meldung_id = m.id AND n.vom_kunden = 1 AND n.angekommen_um IS NULL) AS antwort,
+               (SELECT MAX(um) FROM nachrichten n WHERE n.meldung_id = m.id AND n.vom_kunden = 1 AND n.angekommen_um IS NULL) AS antwort_um,
+               COALESCE((SELECT vom_kunden = 0 FROM nachrichten n WHERE n.meldung_id = m.id ORDER BY nr DESC LIMIT 1), 0) AS gefragt
+        FROM meldungen m JOIN arbeitsplaetze a ON a.id = m.arbeitsplatz_id JOIN kunden k ON k.id = a.kunde_id
+        """;
+
+    private static BetreuerMeldung BetreuerMeldungZu(SqliteConnection db, Guid id) =>
+        db.Zeilen(BetreuerSpalten + " WHERE m.id = $id", BetreuerMeldungLesen, ("$id", id.ToString())).FirstOrDefault()
+        ?? throw ApiFehler.Unbekannt();
+
+    private static BetreuerMeldung BetreuerMeldungLesen(SqliteDataReader z) => new(
+        Guid.Parse(z.Text("id")), z.Text("kunde"), Enum.Parse<Dringlichkeit>(z.Text("dringlichkeit")), z.Text("text"),
+        z.TextOderNull("rueckruf"), z.Text("abgleichnummer"), z.Zeit("geschrieben_um"), z.Zeit("eingegangen_um"),
+        z.GetInt64(z.GetOrdinal("hat_screenshot")) != 0, Enum.Parse<MeldungsStatus>(z.Text("status")), z.Zeit("status_um"),
+        WegLesen(z), z.ZeitOderNull("rueckruf_um"), z.TextOderNull("hinweis"),
+        Fernwartung.Ziele(Fernwartung.DiagnoseLesen(z.TextOderNull("diagnose")))) {
+        Antwort = z.TextOderNull("antwort"), AntwortUm = z.ZeitOderNull("antwort_um"), Rechner = z.GetInt64(z.GetOrdinal("intern")) != 0 ? null : z.Text("rechner"), Mail = z.TextOderNull("mail"),
+    };
+
+    private static Listenzeile ListenzeileLesen(SqliteDataReader z) => new(
+        BetreuerMeldungLesen(z), z.GetInt64(z.GetOrdinal("kunde_id")), z.TextOderNull("kunde_telefon"), z.Text("rechner"), z.Text("benutzer"),
+        Kunden.Auffaelliges(Fernwartung.DiagnoseLesen(z.TextOderNull("diagnose"))), z.TextOderNull("notiz"), z.GetInt32(z.GetOrdinal("minuten")), HerkunftLesen(z),
+        z.GetInt64(z.GetOrdinal("gefragt")) != 0);
+
+    private static BetreuerMeldung Entfernt(Guid id, DateTime um) =>
+        new(id, "", Dringlichkeit.Frage, "", null, "", um, um, false, MeldungsStatus.Erledigt, um, null, null, null, []);
+
+    private static Herkunft? HerkunftLesen(SqliteDataReader z) =>
+        z.TextOderNull("herkunft") is { } herkunft ? Enum.Parse<Herkunft>(herkunft) : null;
+
+    private static Weg? WegLesen(SqliteDataReader z) =>
+        z.TextOderNull("bestaetigt_per") is { } per ? Enum.Parse<Weg>(per) : null;
+}

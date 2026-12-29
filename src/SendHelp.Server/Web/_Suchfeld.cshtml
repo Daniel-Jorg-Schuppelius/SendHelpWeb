@@ -1,0 +1,5 @@
+@model string
+<form method="post" asp-page="/Meldungen/Suche" class="suche" role="search">
+    <input type="search" name="suche" value="@Model" maxlength="@MeldungenModel.SucheZeichen" aria-label="Kunden, Computer und Meldungen suchen" placeholder="Kunde, Telefonnummer, Computer oder Meldung" autocomplete="off" autofocus>
+    <button>Suchen</button>
+</form>

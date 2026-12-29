@@ -1,0 +1,43 @@
+@page "/kunden"
+@model KundenModel
+@{
+    ViewData["Title"] = "Kunden";
+    ViewData["Bereich"] = "kunden";
+}
+<div class="kopf">
+    <h1>Kunden</h1>
+    <details class="menue rechts" open="@(Model.Fehler is not null)">
+        <summary class="knopf">@Symbol.Zeichnen("plus")Neuer Kunde</summary>
+        <form method="post" class="flaeche formular">
+            <label>Name <input name="name" value="@(Model.Fehler is null ? null : Model.Name)" maxlength="@Grenzen.Name" required></label>
+            <partial name="_Codedauer" />
+            <button class="haupt">Anlegen</button>
+        </form>
+    </details>
+</div>
+<partial name="_Einmalig" model="Model.Neu" />
+@if (Model.Fehler is not null) {
+    <p class="fehler" role="alert">@Model.Fehler</p>
+}
+@if (Model.Liste.Count == 0) {
+    <p class="leer">Noch kein Kunde angelegt.</p>
+} else {
+    <div class="karte rollbar">
+        <table class="daten stapel">
+            <thead><tr><th scope="col">Kunde</th><th scope="col">Telefon</th><th scope="col" class="zahl">Offen</th><th scope="col" class="zahl">Computer</th><th scope="col">Zuletzt verbunden</th><th scope="col" class="nur-breit">Notiz</th></tr></thead>
+            <tbody>
+                @foreach (var k in Model.Liste) {
+                    var telefon = Ansicht.Telefonlink(k.Telefon);
+                    <tr>
+                        <th scope="row"><div class="flex items-center gap-3"><span class="kuerzel" aria-hidden="true">@Ansicht.Kuerzel(k.Name)</span><div><a asp-page="/Kunden/Kunde" asp-route-id="@k.Id">@k.Name</a>@if (k.Ansprechpartner is not null) {<small>@k.Ansprechpartner</small>}</div></div></th>
+                        <td data-name="Telefon">@if (telefon is not null) {<a href="@telefon">@k.Telefon</a>} else {@(k.Telefon ?? "–")}</td>
+                        <td data-name="Offen" class="zahl">@if (k.Offene > 0) {<a class="anzahl" href="/meldungen?kunde=@k.Id" aria-label="@k.Offene offen bei @k.Name">@k.Offene</a>} else {<span>0</span>}</td>
+                        <td data-name="Computer" class="zahl">@k.Computer</td>
+                        <td data-name="Zuletzt verbunden">@(k.ZuletztUm is { } um ? Ansicht.Zeit(um) : "noch nie")</td>
+                        <td class="nur-breit"><span class="text">@k.Notiz</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

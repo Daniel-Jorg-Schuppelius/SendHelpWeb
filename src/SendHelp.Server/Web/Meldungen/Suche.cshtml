@@ -1,0 +1,27 @@
+@page "/suche"
+@model SucheModel
+@{
+    ViewData["Title"] = "Suchen";
+    ViewData["Bereich"] = "suche";
+}
+<div class="kopf"><h1>Suchen</h1></div>
+<partial name="_Suchfeld" model="Model.Suche" />
+<div id="treffer">
+    @if (Model.Suche is { Length: >= SucheModel.Mindestens }) {
+        @if (Model.Kunden.Count + Model.Computer.Count + Model.Meldungen.Count == 0) {
+            <p class="leer">Nichts gefunden.</p>
+        }
+        @if (Model.Kunden.Count > 0) {
+            <h2>Kunden</h2>
+            <ul>@foreach (var k in Model.Kunden) {<li><a href="/kunden/@k.Id"><b>@k.Name</b> <span class="leise">@string.Join(", ", new[] { k.Ansprechpartner, k.Telefon }.Where(t => t is not null))</span></a></li>}</ul>
+        }
+        @if (Model.Computer.Count > 0) {
+            <h2>Computer</h2>
+            <ul>@foreach (var c in Model.Computer) {<li><a href="/kunden/@c.KundeId?reiter=computer"><b>@c.Rechner</b> <span class="leise">@c.Benutzer, @c.Kunde</span></a></li>}</ul>
+        }
+        @if (Model.Meldungen.Count > 0) {
+            <h2>Meldungen</h2>
+            <ul>@foreach (var z in Model.Meldungen) {<li><a href="/meldung/@z.Meldung.Id" data-oeffnen><span class="text">@z.Meldung.Text</span><span class="leise">@z.Meldung.Kunde, @Ansicht.Zeit(z.Meldung.EingegangenUm), @Ansicht.Zeile(z).Text</span></a></li>}</ul>
+        }
+    }
+</div>

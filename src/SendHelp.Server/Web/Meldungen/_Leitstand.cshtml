@@ -1,0 +1,43 @@
+@* Links die Liste, daneben die Meldung mit ihren Blättern, rechts das Wichtigste auf einen Blick. *@
+@model Leitstandansicht
+@{
+    var gewaehlt = Model.Einzeln?.Einzelheiten.Meldung.Id;
+}
+<section id="liste" class="spalte" aria-label="Meldungen" data-live>
+    <div class="spaltenkopf">
+        <h1>Leitstand</h1>
+        <partial name="_Umschalter" model='Model.ZeigtHeute ? "heute" : "offen"' view-data='new ViewDataDictionary(ViewData) { ["Zahlen"] = ((int, int)?)(Model.Offene.Count, Model.Heute.Count) }' />
+    </div>
+    @foreach (var t in Model.Termine) {
+        var (art, text) = Ansicht.Terminstand(t);
+        <a class="terminhinweis" href="/termin/@t.Id">@Symbol.Zeichnen("kalender")<span><b>@Ansicht.Terminzeit(t.Beginn), @t.Kunde</b><span class="@art">@text</span></span></a>
+    }
+    @if (Model.Liste.Count == 0) {
+        <p class="leer">@(Model.ZeigtHeute ? "Heute kam noch nichts." : "Nichts offen.")</p>
+    }
+    <ul class="postfach">
+        @foreach (var z in Model.Liste) {
+            var m = z.Meldung;
+            <li>
+                <a href="/meldung/@m.Id@(Model.ZeigtHeute && m.Status != MeldungsStatus.Erledigt ? "?liste=heute" : "")" data-oeffnen aria-current="@(m.Id == gewaehlt ? "true" : null)">
+                    <span class="kuerzel" aria-hidden="true">@Ansicht.Kuerzel(m.Kunde)</span>
+                    <span>
+                        <span class="kopfzeile"><b>@m.Kunde</b><span class="zeit">@Ansicht.Wann(z, erledigtUm: true)</span></span>
+                        <span class="text">@m.Text</span>
+                        <span class="marken">@foreach (var (art, text) in Ansicht.Marken(z)) {<span class="marke @art">@text</span>}</span>
+                    </span>
+                </a>
+            </li>
+        }
+    </ul>
+</section>
+@if (Model.Einzeln is { } einzeln) {
+    <partial name="_Einzeln" model="einzeln" view-data='new ViewDataDictionary(ViewData) { ["Start"] = Model.Start }' />
+} else {
+    <div id="einzeln" class="start leerer-platz" data-quelle="/leitstand@(Model.ZeigtHeute ? "?liste=heute" : "")" data-stand="leer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M7.5 12.5l3 3 6-6.5" /></svg>
+        <p class="mb-0 text-lg font-semibold">Alles erledigt.</p>
+        <p class="leise">Neue Meldungen erscheinen hier von selbst.</p>
+        <p><a class="knopf" href="/">Zur Übersicht</a></p>
+    </div>
+}

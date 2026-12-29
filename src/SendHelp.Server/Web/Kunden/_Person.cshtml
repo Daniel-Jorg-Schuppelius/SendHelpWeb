@@ -1,0 +1,6 @@
+@* Felder für einen weiteren Ansprechpartner, neu oder zum Ändern. *@
+@model Kontaktperson?
+<label>Name <input name="name" value="@Model?.Name" maxlength="@KundenGrenzen.Ansprechpartner" required></label>
+<label>Aufgabe <input name="aufgabe" value="@Model?.Aufgabe" maxlength="@KundenGrenzen.Aufgabe" placeholder="Etwa Pflegedienstleitung"></label>
+<label>Telefon <input name="telefon" type="tel" value="@Model?.Telefon" maxlength="@KundenGrenzen.Telefon"></label>
+<label>E-Mail <input name="mail" type="email" value="@Model?.Mail" maxlength="@Grenzen.Mail"></label>

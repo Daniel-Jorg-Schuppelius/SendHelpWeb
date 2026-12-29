@@ -1,0 +1,10 @@
+@* Offen und Heute stehen links im Leitstand, Alle ist die eigene Seite mit Filtern und Suche. *@
+@model string
+@{
+    var zahlen = ViewData["Zahlen"] as (int Offen, int Heute)?;
+}
+<nav class="umschalter" aria-label="Welche Meldungen">
+    <a href="/leitstand" aria-current="@(Model == "offen" ? "page" : null)">Offen @if (zahlen is not null) {<span>@zahlen.Value.Offen</span>}</a>
+    <a href="/leitstand?liste=heute" aria-current="@(Model == "heute" ? "page" : null)">Heute @if (zahlen is not null) {<span>@zahlen.Value.Heute</span>}</a>
+    <a href="/meldungen?alle=true" aria-current="@(Model == "alle" ? "page" : null)">Alle</a>
+</nav>

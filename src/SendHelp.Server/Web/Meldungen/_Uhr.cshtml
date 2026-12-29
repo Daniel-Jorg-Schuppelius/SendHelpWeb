@@ -1,0 +1,15 @@
+@* Die Uhr einer offenen Meldung. Das Skript zählt sie weiter und startet sie bei "Anrufen" und "AnyDesk". *@
+@model Einzelansicht
+@{
+    var id = Model.Einzelheiten.Meldung.Id;
+    var uhr = Model.Uhr;
+}
+<div id="zeituhr" class="uhr @(uhr is { Laeuft: true } ? "laeuft" : null)" data-stand="@id @(uhr?.Laeuft) @(uhr is { Laeuft: false } ? uhr.Dauer.Ticks : 0)">
+    <span class="nur-vorlesen">Uhr</span>
+    <b class="ziffern" data-uhr="@(Ansicht.Ganzzahl(uhr?.Dauer.TotalMilliseconds ?? 0))" data-laeuft="@(uhr is { Laeuft: true } ? "ja" : null)" data-felder>@Ansicht.Uhrzeit(uhr?.Dauer ?? TimeSpan.Zero)</b>
+    @if (uhr is { Laeuft: true }) {
+        <form method="post" asp-page="/Meldungen/Meldung" asp-page-handler="Uhr" asp-route-id="@id" data-still><button name="starten" value="false">Anhalten</button></form>
+    } else {
+        <form method="post" asp-page="/Meldungen/Meldung" asp-page-handler="Uhr" asp-route-id="@id" data-still id="uhr-starten"><button name="starten" value="true" aria-label="Uhr starten" title="Uhr starten. Sie startet auch bei Anrufen und AnyDesk">@(uhr is null ? "Starten" : "Weiter")</button></form>
+    }
+</div>

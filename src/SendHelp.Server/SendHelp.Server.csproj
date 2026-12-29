@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <RootNamespace>SendHelp.Server</RootNamespace>
+    <AssemblyName>sendhelp-server</AssemblyName>
+    <Version>0.15.1</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Web\uebersicht.css" LogicalName="uebersicht.css" />
+    <EmbeddedResource Include="Web\symbol.svg" LogicalName="symbol.svg" />
+    <EmbeddedResource Include="Web\sendhelp.js" LogicalName="sendhelp.js" />
+    <EmbeddedResource Include="Web\diagramme.js" LogicalName="diagramme.js" />
+    <EmbeddedResource Include="Web\chart.js" LogicalName="chart.js" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="SendHelp.Server.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.1" />
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
+  </ItemGroup>
+
+</Project>

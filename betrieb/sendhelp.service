@@ -1,0 +1,44 @@
+[Unit]
+Description=SendHelp Dienst
+# Ohne den verschlüsselten Bereich startet der Dienst nicht, sonst legte er eine leere Datenbank im Klartext an.
+Requires=sendhelp-tresor.service
+After=network.target sendhelp-tresor.service
+
+[Service]
+# Eigener Benutzer, und der Ordner liegt nicht im Webverzeichnis.
+User=sendhelp
+Group=sendhelp
+EnvironmentFile=/srv/sendhelp/einstellungen.env
+ExecStart=/srv/sendhelp/programm/sendhelp-server
+WorkingDirectory=/srv/sendhelp/programm
+Restart=on-failure
+RestartSec=5
+
+UMask=0077
+
+# Der Dienst teilt sich den Server mit Webs und Mail. Eine Lücke in ihm soll dort nichts erreichen.
+# MemoryDenyWriteExecute fehlt absichtlich: .NET übersetzt seinen Code erst beim Laufen.
+NoNewPrivileges=yes
+ProtectSystem=strict
+# Von /srv sieht der Dienst nur seinen eigenen Ordner, und schreiben darf er nur in daten.
+TemporaryFileSystem=/srv:ro
+BindReadOnlyPaths=/srv/sendhelp
+BindPaths=/srv/sendhelp/daten
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+InaccessiblePaths=-/var/www -/var/vmail
+MemoryMax=1G
+# Der Auslagerungsspeicher ist unverschlüsselt. Meldungen sollen dort und in Speicherabbildern nicht landen.
+MemorySwapMax=0
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

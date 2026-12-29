@@ -1,0 +1,232 @@
+#!/bin/bash
+# Verschlüsselter Bereich für die Daten von SendHelp. Liegt in /usr/local/sbin, läuft als root.
+#
+#   sendhelp-tresor auf                   öffnen (macht systemd beim Start)
+#   sendhelp-tresor zu
+#   sendhelp-tresor einrichten <Größe>    neuen Bereich anlegen, etwa 20G
+#   sendhelp-tresor auslagern <NFS-Ziel>  eine Schlüsselhälfte auf die Synology bringen, etwa nas.example.org:/volume1/sendhelp
+#   sendhelp-tresor notschluessel         Ersatzschlüssel anzeigen; öffnet den Bereich und die Sicherungen
+#   sendhelp-tresor sichern               Sicherung auf die Synology (macht systemd jede Nacht)
+#   sendhelp-tresor sicherungen           vorhandene Sicherungen auflisten
+#   sendhelp-tresor wiederherstellen <Name>  Datenbank aus einer Sicherung zurückholen
+#
+# Der Schlüssel besteht aus zwei Hälften. Eine bleibt hier, die andere liegt auf der Synology.
+# Eine allein öffnet nichts: weder ein gestohlener Server noch ein mitgelesener Zugriff auf die Synology.
+set -euo pipefail
+umask 077
+O=${SENDHELP_TRESOR:-/etc/sendhelp}     # Schlüsselhälfte und Einstellungen
+. "$O/tresor.conf"                          # DATEI, ZIEL, NAME, BESITZER, DIENST, nach dem Auslagern auch NFS, wahlweise FERN
+FERN=${FERN:-sendhelp.key}                  # Name der Schlüsselhälfte auf der Synology
+HAELFTE=64
+SICHERUNG_TAGE=14
+NOT="$ZIEL/notschluessel"                    # nur für root lesbar, liegt im verschlüsselten Bereich
+
+ABFALL=
+trap 'if [ -n "$ABFALL" ]; then rm -rf "$ABFALL"; fi' EXIT
+
+meldung() { echo "$*" >&2; }
+
+mit_nfs() { # <ro|rw> <Befehl...>  Der Ordner der Synology heißt darin $N
+    local art=$1 e=0; shift
+    N=$(mktemp -d /run/sendhelp-nfs.XXXXXX)
+    if timeout 40 mount -t nfs -o "$art,nosuid,nodev,noexec,soft,timeo=50,retrans=2" "$NFS" "$N"; then
+        "$@" || e=$?
+        umount "$N" || umount -l "$N"
+    else
+        e=1
+    fi
+    rmdir "$N" || true
+    return $e
+}
+
+lesen() { cat "$N/$FERN"; }
+
+schluessel() { # Beide Hälften hintereinander auf die Standardausgabe, nie in eine Datei.
+    local fern
+    if [ -s "$O/fern.key" ]; then
+        fern=$(base64 -w0 "$O/fern.key")
+    else
+        fern=$(mit_nfs ro lesen | base64 -w0) || return 1
+    fi
+    [ "$(base64 -d <<<"$fern" | wc -c)" = $HAELFTE ] && [ "$(wc -c <"$O/hier.key")" = $HAELFTE ] || return 1
+    cat "$O/hier.key"
+    base64 -d <<<"$fern"
+}
+
+passt() { schluessel | cryptsetup open --test-passphrase --key-file - "$DATEI"; }
+
+auf() {
+    mountpoint -q "$ZIEL" && return 0
+    if [ ! -e "/dev/mapper/$NAME" ]; then
+        # Morgens startet die Synology womöglich später als der Server. Dann wird gewartet, nicht aufgegeben.
+        until schluessel | cryptsetup open --key-file - "$DATEI" "$NAME"; do
+            meldung "Der Bereich lässt sich noch nicht öffnen, neuer Versuch in 20 Sekunden."
+            sleep 20
+        done
+    fi
+    # Ergebnis 1 heißt: Fehler gefunden und behoben.
+    fsck.ext4 -p "/dev/mapper/$NAME" >&2 || [ $? = 1 ]
+    mount -o nosuid,nodev,noexec,noatime "/dev/mapper/$NAME" "$ZIEL"
+}
+
+zu() {
+    if mountpoint -q "$ZIEL"; then umount "$ZIEL"; fi
+    if [ -e "/dev/mapper/$NAME" ]; then cryptsetup close "$NAME"; fi
+}
+
+einrichten() {
+    [ ! -e "$DATEI" ] || { meldung "$DATEI gibt es schon."; exit 1; }
+    [ ! -e "$O/hier.key" ] || { meldung "$O/hier.key gibt es schon."; exit 1; }
+    head -c $HAELFTE /dev/urandom >"$O/hier.key"
+    head -c $HAELFTE /dev/urandom >"$O/fern.key"
+    fallocate -l "$1" "$DATEI"
+    # Der Schlüssel ist schon zufällig, ein langsames Verfahren gegen das Raten bringt hier nichts.
+    schluessel | cryptsetup luksFormat --batch-mode --type luks2 --pbkdf pbkdf2 --iter-time 500 --key-file - "$DATEI"
+    schluessel | cryptsetup open --key-file - "$DATEI" "$NAME"
+    mkfs.ext4 -q -m 0 -L sendhelp "/dev/mapper/$NAME"
+    mount -o nosuid,nodev,noexec,noatime "/dev/mapper/$NAME" "$ZIEL"
+    rmdir "$ZIEL/lost+found"
+    chown "$BESITZER" "$ZIEL"
+    chmod 700 "$ZIEL"
+}
+
+ablegen() { cat "$O/fern.key" >"$N/$FERN" && sync "$N/$FERN"; }
+
+auslagern() {
+    [ -s "$O/fern.key" ] || { meldung "Die Hälfte ist schon ausgelagert."; exit 1; }
+    NFS=$1
+    mit_nfs rw ablegen
+    # Erst wenn der Bereich mit der Hälfte von der Synology wirklich aufgeht, verschwindet sie hier.
+    mv "$O/fern.key" "$O/fern.key.alt"
+    if passt; then
+        printf 'NFS=%q\n' "$NFS" >>"$O/tresor.conf"
+        shred -u "$O/fern.key.alt"
+        meldung "Ausgelagert und geprüft."
+    else
+        mv "$O/fern.key.alt" "$O/fern.key"
+        meldung "Mit der Hälfte von der Synology geht der Bereich nicht auf. Es bleibt alles, wie es war."
+        exit 1
+    fi
+}
+
+offen() { mountpoint -q "$ZIEL" || { meldung "Der verschlüsselte Bereich ist nicht geöffnet."; exit 1; }; }
+
+# Der Ordner gehört dem Benutzer der Web. Er könnte die Datei nicht lesen, aber austauschen, deshalb die Probe am Bereich.
+not_gueltig() {
+    [ -f "$NOT" ] && [ ! -L "$NOT" ] && [ "$(stat -c %u "$NOT")" = 0 ] &&
+        cryptsetup open --test-passphrase --key-file "$NOT" "$DATEI" 2>/dev/null
+}
+
+not_sicherstellen() {
+    offen
+    if not_gueltig; then return 0; fi
+    local neu
+    neu=$(head -c 25 /dev/urandom | base32 | sed 's/.\{4\}/&-/g; s/-$//')
+    # Schlüssel nur über Dateideskriptoren, nie als Argument: Argumente sieht jeder auf dem Server.
+    cryptsetup luksAddKey --batch-mode --pbkdf pbkdf2 --key-file <(schluessel) "$DATEI" <(printf %s "$neu")
+    rm -f "$NOT"
+    printf %s "$neu" >"$NOT"
+    sync "$NOT"
+    not_gueltig
+}
+
+notschluessel() {
+    not_sicherstellen
+    echo "Notschlüssel (bitte ausdrucken und außerhalb von Server und Synology aufbewahren):"
+    cat "$NOT"
+    echo
+}
+
+mit_gpg() { # Eigenes Verzeichnis, damit nichts in /root/.gnupg landet und kein Agent übrig bleibt.
+    local e=0 h
+    h=$(mktemp -d /run/sendhelp-gpg.XXXXXX)
+    gpg --homedir "$h" --batch --yes --quiet --pinentry-mode loopback "$@" || e=$?
+    gpgconf --homedir "$h" --kill all || true
+    rm -rf "$h"
+    return $e
+}
+
+# Innerhalb von mit_nfs bricht "set -e" nicht ab, deshalb überall &&.
+ablegen_sicherung() {
+    mkdir -p "$N/sicherung" &&
+        mit_gpg --passphrase-file "$NOT" --symmetric --cipher-algo AES256 --output "$N/sicherung/$2.teil" "$1" &&
+        sync "$N/sicherung/$2.teil"
+}
+pruefsumme() { mit_gpg --passphrase-file "$NOT" --decrypt "$N/sicherung/$1.teil" | sha256sum | cut -d' ' -f1; }
+fertigstellen() { # Erst wenn die neue Sicherung geprüft ist, verschwinden die alten.
+    mv "$N/sicherung/$1.teil" "$N/sicherung/$1" &&
+        find "$N/sicherung" -maxdepth 1 -type f \( -name '*.tar.gpg' -mtime +$((SICHERUNG_TAGE - 1)) -o -name '*.teil' -mmin +120 \) -delete &&
+        echo "Gesichert: $1 ($(stat -c %s "$N/sicherung/$1") Bytes), vorhanden: $(find "$N/sicherung" -name '*.tar.gpg' | wc -l)"
+}
+
+sichern() {
+    not_sicherstellen
+    [ -n "${NFS:-}" ] || { meldung "Es ist kein NFS-Ziel eingetragen."; exit 1; }
+    local w name soll ist
+    find "$ZIEL" -maxdepth 1 -name '.sicherung.*' -mmin +120 -exec rm -rf {} +
+    # Reste einer Wiederherstellung sollen die Löschfristen nicht unterlaufen.
+    find "$ZIEL" -maxdepth 1 -name 'sendhelp.db.vorher*' -ctime +$((SICHERUNG_TAGE - 1)) -delete
+    w=$(mktemp -d "$ZIEL/.sicherung.XXXXXX")
+    ABFALL=$w
+    chmod 711 "$w" # Durchgang für den Dienstbenutzer zu seinem Unterordner, mehr nicht.
+    install -d -o "${BESITZER%:*}" -g "${BESITZER#*:}" -m 700 "$w/db"
+    # Als Benutzer des Dienstes: root würde Begleitdateien anlegen, die der Dienst nicht mehr öffnen kann.
+    runuser -u "${BESITZER%:*}" -- python3 -I - "$ZIEL/sendhelp.db" "$w/db/sendhelp.db" <<'P'
+import sqlite3, sys
+quelle, ziel = sqlite3.connect(f"file:{sys.argv[1]}?mode=rw", uri=True, timeout=30), sqlite3.connect(sys.argv[2])
+quelle.backup(ziel)
+ziel.execute("PRAGMA journal_mode = DELETE")
+if ziel.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+    sys.exit("Die Kopie der Datenbank ist beschädigt.")
+P
+    tar -cf "$w/paket" -C "$w/db" sendhelp.db -C "$ZIEL" einstellungen.env
+    soll=$(sha256sum "$w/paket" | cut -d' ' -f1)
+    name="sendhelp-$(date +%Y%m%d-%H%M%S).tar.gpg"
+    mit_nfs rw ablegen_sicherung "$w/paket" "$name"
+    # Neu eingebunden, damit wirklich von der Synology gelesen wird und nicht aus dem Zwischenspeicher.
+    ist=$(mit_nfs ro pruefsumme "$name")
+    [ "$ist" = "$soll" ] || { meldung "Die Sicherung ließ sich nicht fehlerfrei zurücklesen."; exit 1; }
+    mit_nfs rw fertigstellen "$name"
+    # Zeigt die Verwaltung der Webübersicht an. Nicht als root, denn der Ordner gehört dem Dienst.
+    runuser -u "${BESITZER%:*}" -- touch "$ZIEL/letzte-sicherung" || meldung "Der Zeitpunkt der Sicherung ließ sich nicht vermerken."
+}
+
+auflisten() { ls -l --time-style=long-iso "$N/sicherung" | awk 'NR > 1 {print $8, $5, "Bytes"}'; }
+sicherungen() { mit_nfs ro auflisten; }
+
+holen() { mit_gpg --passphrase-file "$NOT" --decrypt "$N/sicherung/$1" | tar -xO --wildcards '*.db' >"$2"; }
+
+wiederherstellen() {
+    offen
+    [[ $1 =~ ^[a-z]+-[0-9]{8}-[0-9]{6}\.tar\.gpg$ ]] || { meldung "Name wie bei: sendhelp-tresor sicherungen"; exit 1; }
+    not_gueltig || { meldung "Der Notschlüssel fehlt im Bereich."; exit 1; }
+    local w db="$ZIEL/sendhelp.db"
+    w=$(mktemp -d "$ZIEL/.sicherung.XXXXXX")
+    ABFALL=$w
+    mit_nfs ro holen "$1" "$w/db"
+    [ "$(head -c 15 "$w/db")" = "SQLite format 3" ] || { meldung "In der Sicherung steckt keine Datenbank."; exit 1; }
+    systemctl stop "$DIENST"
+    # Die bisherige bleibt 14 Tage liegen, falls es die falsche Sicherung war.
+    rm -f "$db.vorher"* "$db-shm"
+    for f in "$db" "$db-wal"; do
+        if [ -e "$f" ]; then mv "$f" "${f/sendhelp.db/sendhelp.db.vorher}"; fi
+    done
+    install -o "${BESITZER%:*}" -g "${BESITZER#*:}" -m 600 "$w/db" "$db"
+    systemctl start "$DIENST"
+    echo "Zurückgeholt: $1. Die vorherige Datenbank liegt in $db.vorher und enthält weiter alle Meldungen."
+}
+
+melden() { # systemd ruft das nach jeder Sicherung auf.
+    [ "${SERVICE_RESULT:-}" != success ] || return 0
+    local an
+    an=$(sed -n "s/^Mail__An=//p" "$ZIEL/einstellungen.env" 2>/dev/null | tail -1 | tr -d "'\"") || true
+    printf 'To: %s\nSubject: SendHelp: Sicherung gescheitert\nContent-Type: text/plain; charset=utf-8\n\n%s\n\n%s\n' "${an:-root}" \
+        "Die Sicherung auf $(hostname) hat nicht geklappt. Ältere Sicherungen sind noch da." \
+        "$(journalctl -u sendhelp-sicherung -n 8 --no-pager -o cat)" | sendmail -t
+}
+
+case "${1:-}" in
+    auf | zu | notschluessel | sichern | sicherungen | melden) "$1" ;;
+    einrichten | auslagern | wiederherstellen) "$1" "${2:?Angabe fehlt}" ;;
+    *) sed -n '4,11s/^# *//p' "$0"; exit 2 ;;
+esac

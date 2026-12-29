@@ -1,0 +1,106 @@
+@page "/"
+@model StartModel
+@{
+    ViewData["Title"] = Ansicht.Titel(Model.Offene, "Übersicht");
+    ViewData["Bereich"] = "start";
+    ViewData["Diagramme"] = true;
+    var z = Model.Zahlen;
+    static string Minuten(int? wert) => wert is { } w ? $"{w} Min." : "–";
+}
+<div id="lage" data-live>
+    <div class="kopf">
+        <div><h1>@Ansicht.Datumlang(Ansicht.Heute)</h1><p>@Model.Lage</p></div>
+        <p class="rechts">@Model.Service</p>
+    </div>
+    <dl class="kacheln">
+        <div><span class="kachel neu">@Symbol.Zeichnen("eingang", "size-6")</span><div><dt>Offene Meldungen</dt><dd class="gross"><a href="/leitstand">@Model.Offene.Count</a></dd><dd>@(Model.Neue == 0 ? "keine davon neu" : $"{Model.Neue} davon neu")</dd></div></div>
+        <div><span class="kachel @(Model.Dringende.Count > 0 ? "arbeitsunfaehig" : null)">@Symbol.Zeichnen("warnung", "size-6")</span><div><dt>Kann nicht arbeiten</dt><dd class="gross">@Model.Dringende.Count</dd>
+            @if (Model.Dringende.Count == 0) {<dd>niemand betroffen</dd>} else {<dd class="fehler">seit @Ansicht.Seit(Model.Dringende.Min(d => d.Meldung.EingegangenUm))</dd>}</div></div>
+        <div><span class="kachel @(Model.Ueberfaellige > 0 ? "stoert" : null)">@Symbol.Zeichnen("telefon", "size-6")</span><div><dt>Rückrufe heute</dt><dd class="gross">@Model.Rueckrufe</dd>
+            @if (Model.Ueberfaellige == 0) {<dd>keiner überfällig</dd>} else {<dd class="warnung">@Model.Ueberfaellige überfällig</dd>}</div></div>
+        <div title="Median im laufenden Monat, nur Meldungen aus der Servicezeit"><span class="kachel">@Symbol.Zeichnen("uhr", "size-6")</span><div><dt>Mittlere Reaktion</dt><dd class="gross">@Minuten(z.Monat.Reaktion)</dd><dd>@(z.Vormonat.Reaktion is null ? "kein Vergleich" : $"{Minuten(z.Vormonat.Reaktion)} im {Ansicht.Monatsname(z.VormonatBis)}")</dd></div></div>
+        <div><span class="kachel">@Symbol.Zeichnen("saeulen", "size-6")</span><div><dt>Nicht abgerechnet</dt><dd class="gross"><a href="/zeiten?offen=true">@Zeiten.Dauer(Model.NichtAbgerechnet)</a></dd><dd>@(Model.KundenOffen switch { 0 => "alles abgerechnet", 1 => "bei 1 Kunden", var n => $"bei {n} Kunden" })</dd></div></div>
+    </dl>
+</div>
+<div class="startseite">
+    <div class="haupt-spalten">
+        <section class="karte flaeche" id="aufgaben" data-live>
+            <div class="kartenkopf"><h2>Als Nächstes</h2><a href="/leitstand">Zum Leitstand</a></div>
+            @if (Model.Aufgaben.Count == 0) {
+                <p class="leer">Nichts offen. Neue Meldungen erscheinen hier von selbst.</p>
+            }
+            <ul class="aufgaben">
+                @foreach (var (zeile, knopf, telefon) in Model.Aufgaben) {
+                    var m = zeile.Meldung;
+                    var haupt = zeile == Model.Aufgaben[0].Zeile ? "haupt" : null;
+                    <li>
+                        <span class="kuerzel" aria-hidden="true">@Ansicht.Kuerzel(m.Kunde)</span>
+                        <div>
+                            <p><a class="stelle" href="/meldung/@m.Id"><b>@m.Kunde</b></a> @foreach (var (art, text) in Ansicht.Marken(zeile)) {<span class="marke @art">@text</span>}</p>
+                            <p class="text">@m.Text</p>
+                            <small>@string.Join(", ", new[] { Ansicht.Geraet(zeile.Rechner, zeile.Benutzer), Ansicht.Wann(zeile) }.Where(t => t is not null))</small>
+                        </div>
+                        @if (knopf == "Übernehmen") {
+                            <form method="post" asp-page="/Meldungen/Index" asp-page-handler="Gesehen"><input type="hidden" name="id" value="@m.Id"><input type="hidden" name="zurueck" value="/meldung/@m.Id"><button class="@haupt">Übernehmen</button></form>
+                        } else if (telefon is not null) {
+                            <a class="knopf @haupt" href="@telefon" title="@(m.Rueckruf ?? zeile.KundeTelefon)">@Symbol.Zeichnen("telefon")Anrufen</a>
+                        } else {
+                            <a class="knopf @haupt" href="/meldung/@m.Id">@if (knopf == "Antworten") {@Symbol.Zeichnen("chat")}@knopf</a>
+                        }
+                    </li>
+                }
+            </ul>
+            @if (Model.Offene.Count > Model.Aufgaben.Count) {
+                <p class="kartenfuss"><a href="/leitstand">@(Model.Offene.Count - Model.Aufgaben.Count) weitere im Leitstand</a></p>
+            }
+        </section>
+        <section class="karte">
+            <div class="kopf"><h2>Meldungen je Kalenderwoche</h2><p class="legende rechts"><span class="dringend">kann nicht arbeiten</span><span>übrige</span></p></div>
+            @Diagramm.Zeichnen(Diagrammart.Saeulen, "Meldungen je Kalenderwoche", z.Meldungen, w => $"{w}")
+        </section>
+    </div>
+    <div class="neben-spalte" id="tag" data-live>
+        <section class="karte">
+            <div class="kopf"><h2>Heute</h2><a class="rechts" href="/termine">Kalender</a></div>
+            @if (Model.Tag.Count == 0) {
+                <p class="leer">Keine Termine und keine Rückrufe.</p>
+            }
+            <ol class="tagesplan">
+                @foreach (var p in Model.Tag) {
+                    <li class="@p.Art">
+                        <span class="zeit">@Ansicht.Uhr(p.Um)</span>
+                        <div><p><a href="@p.Ziel"><b>@p.Was</b></a>@if (p.Stand.Length > 0) {<span class="marke @p.Art">@p.Stand</span>}</p>
+                            <p>@p.Kunde</p>@if (p.Worum is not null) {<small class="text">@p.Worum</small>}
+                            @if (Ansicht.Tag(p.Um) != Ansicht.Heute) {<small>vom @Ansicht.Datum(Ansicht.Tag(p.Um))</small>}</div>
+                    </li>
+                }
+            </ol>
+            @if (Model.NaechsterTermin is { } naechster) {
+                <p class="leise">Nächster Termin: <a href="/termin/@naechster.Id">@Ansicht.Terminzeit(naechster.Beginn)</a>, @naechster.Kunde</p>
+            }
+        </section>
+        <section class="karte">
+            <div class="kopf"><h2>Auffällige Computer</h2><a class="rechts" href="/computer@(Model.Computer.Count > 0 ? "?art=auffaellig" : "")">Alle zeigen</a></div>
+            @if (Model.Computer.Count == 0) {
+                <p class="leer">Kein Computer ist auffällig.</p>
+            }
+            <ul class="zeilen">
+                @foreach (var c in Model.Computer) {
+                    <li class="block">
+                        <p class="kopfzeile"><a href="/kunden/@c.KundeId?reiter=computer"><b>@c.Rechner</b></a> <span class="rechts">@foreach (var h in c.Daten.Auffaellig.Where(h => !h.StartsWith("Laufwerk ", StringComparison.Ordinal))) {<span class="marke stoert">@h</span>}</span></p>
+                        <small>@c.Kunde</small>
+                        <partial name="_Laufwerke" model="c.Daten.Laufwerke.Where(l => l.Knapp).ToList()" />
+                    </li>
+                }
+            </ul>
+        </section>
+        <section class="karte">
+            <div class="kopf"><h2>Dienste</h2><a class="rechts" href="/verwaltung">Verwaltung</a></div>
+            <ul class="dienste">
+                @foreach (var p in Model.Dienste) {
+                    <li><i class="punkt @(p.Gut switch { true => "gut", false => "arbeitsunfaehig", _ => null })"></i><b>@p.Name</b><span class="@(p.Gut == false ? "fehler" : null)">@p.Text@(p.Um is { } um ? $", {Ansicht.Zeit(um)}" : "")</span></li>
+                }
+            </ul>
+        </section>
+    </div>
+</div>

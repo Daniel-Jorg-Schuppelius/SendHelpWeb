@@ -1,0 +1,14 @@
+@* Wer sich an einem PC angemeldet hat. *@
+@model IEnumerable<Computer>
+<ul class="benutzer">
+    @foreach (var c in Model) {
+        <li class="@(c.Gesperrt ? "gesperrt" : null)">
+            <span><b>@c.Benutzer</b> @if (c.Gesperrt) {<span class="marke">Gesperrt</span>} <span class="leise">seit @Ansicht.Zeit(c.AngelegtUm)</span></span>
+            <form method="post" asp-page="/Kunden/Kundeneinstellungen" asp-page-handler="Sperren">
+                <input type="hidden" name="platz" value="@c.Id">
+                <button class="still" name="sperren" value="@(c.Gesperrt ? "false" : "true")" aria-label="@c.Benutzer an @c.Rechner @(c.Gesperrt ? "freigeben" : "sperren")">@(c.Gesperrt ? "Freigeben" : "Sperren")</button>
+            </form>
+            <a class="nebenbei" href="/loeschen/computer/@c.Id" aria-label="@c.Benutzer an @c.Rechner löschen">Löschen</a>
+        </li>
+    }
+</ul>

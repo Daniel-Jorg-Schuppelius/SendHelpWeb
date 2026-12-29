@@ -1,0 +1,6 @@
+@model IReadOnlyList<Laufwerk>
+<table class="laufwerke">
+    @foreach (var l in Model) {
+        <tr><th scope="row">@l.Name</th><td>@Diagramm.Belegt(l)</td><td class="@(l.Knapp ? "fehler" : null)">@l.Frei % frei</td></tr>
+    }
+</table>

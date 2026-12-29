@@ -1,0 +1,14 @@
+{
+  "name": "sendhelp-stil",
+  "private": true,
+  "description": "Baut das Stylesheet der Weboberfläche und legt Chart.js daneben. Beide Ergebnisse sind eingecheckt, dotnet build braucht kein Node.",
+  "scripts": {
+    "bauen": "tailwindcss -i stil.css -o ../src/SendHelp.Server/Web/uebersicht.css --minify && node -e \"require('fs').copyFileSync('node_modules/chart.js/dist/chart.umd.min.js', '../src/SendHelp.Server/Web/chart.js')\"",
+    "zusehen": "tailwindcss -i stil.css -o ../src/SendHelp.Server/Web/uebersicht.css --watch"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "chart.js": "4.6.4",
+    "tailwindcss": "4.3.5"
+  }
+}

@@ -1,0 +1,680 @@
+/*
+ * Das Aussehen der Weboberfläche, gebaut mit Tailwind CSS nach den Mustern der "Application UI".
+ * Danach `npm run bauen` in diesem Ordner: Ausgeliefert wird das erzeugte src/SendHelp.Server/Web/uebersicht.css.
+ *
+ * Was auf mehreren Seiten vorkommt (Knopf, Feld, Karte, Tabelle, Liste), steht hier als Klasse. Was es nur
+ * einmal gibt, etwa die Aufteilung einer Seite, steht als Tailwind-Klasse direkt in der Seite.
+ */
+@import "tailwindcss" source(none);
+@source "../src/SendHelp.Server/Web/**/*.cshtml";
+@source "../src/SendHelp.Server/Web/**/*.cs";
+
+@theme {
+    --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    --breakpoint-3xl: 120rem;
+    --breakpoint-4xl: 135rem;
+}
+
+/* Jede Farbe kennt ihren hellen und ihren dunklen Ton. Deshalb braucht keine Seite eigene Regeln für dunkle Anzeigen. */
+@theme inline {
+    --color-grund: light-dark(#f4f6f9, #10161e);
+    --color-flaeche: light-dark(#ffffff, #1a222c);
+    --color-matt: light-dark(#eef2f6, #232d39);
+    --color-tinte: light-dark(#111927, #e8edf3);
+    --color-leise: light-dark(#55616f, #9fabb9);
+    --color-linie: light-dark(#e2e7ed, #2d3845);
+    --color-rand: light-dark(#cbd3dc, #46535f);
+    --color-leiste: #0b2540;
+    --color-leistentext: #b9cbdf;
+    --color-logo: #ff8a00;
+    --color-akzent: light-dark(#1666b4, #6ab0f4);
+    --color-voll: #1f78d1;
+    --color-voll-dunkler: #1665b4;
+    --color-gewaehlt: light-dark(#e4effb, #173351);
+    --color-wert: light-dark(#257de0, #338ced);
+    --color-dringend: light-dark(#cf4a40, #e0685d);
+    --color-kante: #d9a02b;
+    --color-rot: light-dark(#a32d2d, #f4a3a3);
+    --color-rotgrund: light-dark(#fdf0f0, #402124);
+    --color-gelb: light-dark(#7a4b06, #ecc07a);
+    --color-gelbgrund: light-dark(#fdf5e6, #3b2f17);
+    --color-gruen: light-dark(#23660f, #94d3a5);
+    --color-gruengrund: light-dark(#eef7e8, #1b3525);
+}
+
+@layer base {
+    :root { color-scheme: light dark; }
+    :root[data-farben=hell] { color-scheme: light; }
+    :root[data-farben=dunkel] { color-scheme: dark; }
+    /* Auf großen Anzeigen wächst alles gemeinsam mit. */
+    html { @apply 4xl:text-[18px]; }
+    body { @apply bg-grund font-sans text-sm/6 text-tinte antialiased; }
+    [hidden] { display: none !important; }
+    main { @apply min-w-0 max-w-[150rem] px-4 pt-6 pb-10 sm:px-6; }
+    h1 { @apply text-2xl/8 font-semibold tracking-tight wrap-anywhere; }
+    h2 { @apply mt-8 mb-2 text-base/6 font-semibold wrap-anywhere; }
+    h3 { @apply mt-6 mb-2 font-semibold; }
+    main p { @apply my-2 max-w-3xl; }
+    main a { @apply font-medium text-akzent hover:underline; }
+    main ul:not([class]) { @apply my-2 list-disc pl-5; }
+    b { @apply font-semibold; }
+    small { @apply text-xs/5 text-leise; }
+    img { @apply max-w-full rounded-lg ring-1 ring-linie; }
+    summary { @apply cursor-pointer font-medium text-akzent; }
+    :focus-visible { @apply outline-2 outline-offset-2 outline-akzent; }
+    ::placeholder { @apply text-leise opacity-70; }
+
+    label, legend { @apply block font-medium; }
+    label small { @apply ml-2 font-normal; }
+    input, textarea, select { @apply mt-1 block w-full rounded-md bg-flaeche px-3 py-1.5 text-sm/6 font-normal text-tinte outline-1 -outline-offset-1 outline-rand focus:outline-2 focus:-outline-offset-2 focus:outline-akzent max-md:text-base/6; }
+    input:not([type=checkbox], [type=radio]), select { @apply h-9; }
+    textarea { @apply resize-y; }
+    [type=checkbox], [type=radio] { @apply mt-0 size-4 w-4 flex-none accent-voll outline-0; }
+    fieldset { @apply flex flex-wrap gap-x-5 gap-y-2; }
+    legend { @apply mb-1; }
+}
+
+@layer components {
+    /* ---- Knöpfe ---- */
+    button, .knopf { @apply inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md bg-flaeche px-3 py-1.5 text-sm/6 font-semibold whitespace-nowrap text-tinte no-underline shadow-xs ring-1 ring-rand ring-inset hover:bg-matt hover:no-underline disabled:cursor-not-allowed disabled:opacity-50; }
+    main .knopf { @apply font-semibold text-tinte; }
+    button.haupt, main .knopf.haupt { @apply bg-voll text-white ring-voll hover:bg-voll-dunkler; }
+    button.gefahr, main .knopf.gefahr { @apply text-rot hover:bg-rotgrund; }
+    button.gefahr-voll { @apply bg-[#b3322f] text-white ring-[#b3322f] hover:bg-[#962826]; }
+    button.still { @apply bg-transparent p-0 font-medium text-leise shadow-none ring-0 hover:bg-transparent hover:text-tinte hover:underline; }
+    .knoepfe { @apply flex flex-wrap items-center gap-2; }
+    .abgesetzt, .rechts { @apply ml-auto; }
+
+    .symbol { @apply flex-none fill-none stroke-current stroke-[1.7]; stroke-linecap: round; stroke-linejoin: round; }
+    .knopf .symbol, button .symbol { @apply text-leise; }
+    .haupt .symbol { @apply text-current; }
+    button.verweis { @apply bg-transparent p-0 text-akzent shadow-none ring-0 hover:bg-transparent hover:underline; }
+    .knopf.nur-symbol { @apply size-9 px-0; }
+
+    /* ---- Seitenkopf und Auswahlzeile ---- */
+    .weg { @apply mt-0 mb-2; }
+    .weg a { @apply inline-flex items-center gap-1 text-leise hover:text-tinte; }
+    .weg a::before { content: ""; @apply size-1.5 rotate-45 border-b-2 border-l-2 border-current; }
+    .kopf { @apply mb-6 flex flex-wrap items-center gap-x-4 gap-y-3; }
+    .kopf h2 { @apply my-0; }
+    .kopf:has(> h2) { @apply mb-3 items-baseline; }
+    .filter { @apply mb-4 flex flex-wrap items-center gap-x-4 gap-y-3; }
+    .filter p, .filter .suche { @apply my-0; }
+    .filter select { @apply mt-0 w-auto max-w-72; }
+    .filter .suche { @apply ml-auto max-w-md flex-[1_1_16rem]; }
+    .reiter, .umschalter { @apply flex flex-wrap rounded-lg bg-matt p-1; }
+    .reiter a, .umschalter a { @apply inline-flex items-center justify-center gap-2 rounded-md px-3 py-1 font-semibold text-leise hover:text-tinte hover:no-underline; }
+    .reiter a span, .umschalter a span { @apply text-xs/5 font-semibold text-leise tabular-nums; }
+    .reiter [aria-current], .umschalter [aria-current] { @apply bg-flaeche text-tinte shadow-xs; }
+
+    /* ---- Text ---- */
+    .leise, .leer, .status, .zeit { @apply text-leise; }
+    .leise, .status, .zeit { @apply text-xs/5; }
+    .leer { @apply py-2; }
+    .kopf + p { @apply -mt-3 mb-5; }
+    .kopf h1 + p, .kopf > p { @apply my-0 text-leise; }
+    .zeit, .ziffern { @apply tabular-nums; }
+    .zeit { @apply ml-auto; }
+    .fehler, .status.fehler { @apply font-semibold text-rot; }
+    p.fehler[role=alert] { @apply w-fit rounded-md bg-rotgrund px-4 py-3 ring-1 ring-rot/20 ring-inset; }
+    .status.antwort { @apply font-semibold text-akzent; }
+    .status.warnung { @apply font-semibold text-gelb; }
+    .warnung { @apply text-gelb; }
+    .text { @apply line-clamp-2 wrap-anywhere; }
+    .umbruch { @apply whitespace-pre-line; }
+    .fest { @apply whitespace-nowrap; }
+    main a.nebenbei { @apply text-xs/5 font-normal text-leise; }
+    .nur-vorlesen { @apply sr-only; }
+    .nur-breit { @apply max-2xl:hidden; }
+    .nur-schmal { @apply md:hidden; }
+    .meldungstext { @apply whitespace-pre-wrap; }
+    .meldungstext.lang { @apply text-lg/7 font-medium; }
+
+    /* ---- Marken und Hinweise ---- */
+    .marke { @apply inline-flex items-center rounded-full bg-matt px-2.5 py-0.5 text-xs/5 font-semibold whitespace-nowrap text-leise; }
+    .marke.arbeitsunfaehig, .kachel.arbeitsunfaehig { @apply bg-rotgrund text-rot; }
+    .marke.stoert, .kachel.stoert { @apply bg-gelbgrund text-gelb; }
+    .marke.gut { @apply bg-gruengrund text-gruen; }
+    .marke.neu, .kachel.neu { @apply bg-gewaehlt text-akzent; }
+    .marken { @apply flex flex-wrap gap-1.5 empty:hidden; }
+    .punkt { @apply inline-block size-2 flex-none rounded-full bg-rand; }
+    .punkt.gut { @apply bg-gruen; }
+    .punkt.arbeitsunfaehig { @apply bg-dringend; }
+    .punkt.stoert { @apply bg-kante; }
+    .punkt.neu { @apply bg-voll; }
+    .anzahl { @apply inline-block min-w-6 rounded-full bg-voll px-2 text-center text-xs/5 font-semibold text-white tabular-nums; }
+    main a.anzahl { @apply font-semibold text-white; }
+    .kuerzel { @apply inline-flex size-9 flex-none items-center justify-center rounded-full bg-gewaehlt text-xs font-semibold text-akzent select-none; }
+    .kuerzel.gross { @apply size-12 text-base; }
+    .kachel { @apply flex size-12 flex-none items-center justify-center rounded-lg bg-matt text-leise; }
+    main .warnzeile, main .kundennotiz, main .gespeichert { @apply w-fit max-w-none rounded-md px-4 py-2.5 ring-1 ring-inset; }
+    .warnzeile, .kundennotiz { @apply bg-gelbgrund text-gelb ring-gelb/25; }
+    .kundennotiz { @apply whitespace-pre-wrap wrap-anywhere; }
+    .gespeichert { @apply bg-gruengrund text-gruen ring-gruen/25; }
+    .warnzeile a { @apply ml-2 text-current underline; }
+    .einmalig { @apply mb-6 grid gap-2 rounded-lg bg-gruengrund p-4 text-gruen ring-1 ring-gruen/25 ring-inset; }
+    .einmalig code { @apply font-mono text-lg/7 font-semibold wrap-anywhere text-tinte select-all; }
+
+    /* ---- Karten und Formulare ---- */
+    .karte { @apply rounded-xl bg-flaeche p-5 shadow-xs ring-1 ring-linie; }
+    .karte > h2:first-child, .karte > .kopf h2 { @apply mt-0; }
+    .karte > .kopf { @apply mb-3 items-baseline; }
+    .karte > .kopf .legende { @apply mb-0; }
+    .karte > .kopf + p { @apply my-0; }
+    .kartenkopf { @apply flex items-baseline justify-between gap-4 px-5 pt-4 pb-3; }
+    .kartenkopf h2 { @apply my-0; }
+    .kartenkopf + .leer { @apply mt-0 px-5 pb-4; }
+    main .kartenfuss { @apply my-0 border-t border-linie px-5 py-3; }
+    .karte.rollbar { @apply relative overflow-x-auto p-0; }
+    .karte.rollbar > p { @apply mx-5 my-4; }
+    .karte.flaeche { @apply overflow-hidden p-0; }
+    .rollbar-innen { @apply overflow-x-auto; }
+    .formular { @apply grid justify-items-start gap-4; }
+    .formular > * { @apply w-full; }
+    .formular > button { @apply w-auto; }
+    .formular > .kurz { @apply w-36; }
+    .formular p, .formular ul { @apply my-0; }
+    .schmal { @apply max-w-xl; }
+    .haken { @apply flex items-center gap-2 font-normal; }
+    .reihe, .zeitformular { @apply flex flex-wrap items-end gap-3; }
+    .filter .reihe { @apply items-center gap-2; }
+    .breit { @apply flex-[1_1_14rem]; }
+    .zeitformular label:not(.breit) { @apply w-36; }
+    .suche { @apply mb-4 flex gap-2; }
+    .suche input[type=search] { @apply mt-0 max-w-lg; }
+    details > .zeitformular, .karte .zeitformular { @apply mt-3; }
+
+    /* ---- Kennzahlen: Flächen mit Haarlinien dazwischen ---- */
+    .kennzahlen { @apply mb-6 grid gap-px overflow-hidden rounded-xl bg-linie shadow-xs ring-1 ring-linie sm:grid-cols-2 xl:grid-cols-4; }
+    .kennzahlen > div { @apply flex flex-wrap content-start items-baseline gap-x-4 bg-flaeche px-5 py-4; }
+    .kennzahlen dt { @apply font-medium text-leise; }
+    .kennzahlen dd { @apply text-xs/5 text-leise; }
+    .kennzahlen .gross { @apply w-full flex-none text-2xl/9 font-semibold tracking-tight wrap-anywhere text-tinte tabular-nums; }
+    .kennzahlen .gross a { @apply font-semibold; }
+    .kennzahlen dd.warnung { @apply font-semibold text-gelb; }
+    .kennzahlen .gross.name { @apply text-lg/9; }
+
+    /* ---- Listen ---- */
+    .zeilen { @apply divide-y divide-linie; }
+    .formular + .zeilen { @apply mt-4; }
+    .zeilen > li { @apply flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3; }
+    .karte > .zeilen > li:first-child { @apply pt-1; }
+    .karte > .zeilen:last-child > li:last-child { @apply pb-0; }
+    .zeilen > li > :first-child { @apply min-w-0 flex-[1_1_16rem] wrap-anywhere; }
+    .zeilen small, .daten small { @apply block font-normal; }
+    .gesperrt b { @apply text-leise line-through; }
+    .zeilen .benutzer { @apply flex-[1_0_100%] border-l-2 border-linie pl-4; }
+    .zeilen .benutzer li { @apply flex items-center gap-4 py-1; }
+    .zeilen .benutzer li > :first-child { @apply flex-auto; }
+    .zeilen li.pc { @apply grid grid-cols-[minmax(0,1fr)_minmax(0,17rem)_7rem] max-md:grid-cols-1; }
+    .pc .knoepfe { @apply md:justify-end; }
+    .zeilen.terminliste > li { @apply grid grid-cols-[8rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-0; }
+    .angaben { @apply grid grid-cols-[8.5rem_minmax(0,1fr)] gap-x-3 gap-y-2; }
+    .angaben dt { @apply text-leise; }
+    .angaben dd { @apply wrap-anywhere; }
+    .angaben small { @apply block; }
+    .feiertage { @apply grid-cols-[9rem_minmax(0,1fr)]; }
+    .summen dd { @apply text-right tabular-nums; }
+    .person, .baustein { @apply border-b border-linie py-3 wrap-anywhere; }
+    .karte > :is(.person, .baustein):last-child { @apply border-0 pb-0; }
+    .baustein summary { @apply text-tinte; }
+    .baustein summary .text { @apply font-normal whitespace-pre-line text-leise; }
+    .baustein form { @apply mt-3; }
+    .baustein textarea { @apply field-sizing-content max-h-80 min-h-20; }
+
+    /* Eine Meldung je Zeile. Die ganze Zeile öffnet sie, die Knöpfe liegen darüber. */
+    .liste { @apply @container divide-y divide-linie border-t border-linie empty:hidden; }
+    .liste > li { @apply relative flex flex-wrap items-center gap-x-4 gap-y-1.5 px-5 py-3.5 hover:bg-matt/50; }
+    .stelle { @apply font-normal text-tinte focus-visible:outline-0; }
+    .stelle::after { content: ""; @apply absolute inset-0; }
+    .stelle:focus-visible::after { @apply outline-2 -outline-offset-2 outline-akzent; }
+    .liste .was { @apply grid min-w-0 flex-[1_1_16rem] wrap-anywhere; }
+    .liste.kurz .stelle { @apply font-medium; }
+    .liste .zeit { @apply ml-0 w-24 text-right; }
+    .liste .knoepfe { @apply relative; }
+    @container (max-width: 40rem) {
+        .liste > li:has(> .kuerzel) { @apply grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-start; }
+        .liste > li:has(> .kuerzel) :is(.was, .knoepfe) { @apply col-start-2 col-end-4; }
+        .liste > li:has(> .kuerzel) .marken { @apply col-start-2; }
+    }
+    /* Feste Spalten, damit Marken, Zeiten und Knöpfe untereinander stehen. */
+    @container (min-width: 60rem) {
+        .liste:not(.kurz) > li { @apply grid grid-cols-[2.25rem_minmax(0,1fr)_15rem_6rem_16.5rem]; }
+        .liste .knoepfe { @apply justify-end; }
+    }
+    .karte:not(.flaeche) > .liste { @apply border-t-0; }
+    .karte:not(.flaeche) > .liste > li { @apply px-0 hover:bg-transparent; }
+
+    /* ---- Tabellen ---- */
+    table { @apply w-full; }
+    th, td { @apply py-1 pr-3 text-left align-top; }
+    .daten th, .daten td { @apply px-3 py-3; }
+    .daten :is(th, td):first-child { @apply pl-5; }
+    .daten :is(th, td):last-child { @apply pr-5; }
+    .daten thead { @apply bg-matt/60; }
+    .daten thead th { @apply py-2.5 text-xs/5 font-semibold whitespace-nowrap text-leise; }
+    .daten tbody tr { @apply border-t border-linie hover:bg-matt/50; }
+    .daten tbody th { @apply font-semibold; }
+    .rollbar-innen .daten { @apply mt-2; }
+    .rollbar-innen .daten thead { @apply bg-transparent; }
+    .rollbar-innen .daten :is(th, td):first-child { @apply pl-0; }
+    .rollbar-innen .daten :is(th, td):last-child { @apply pr-0; }
+    .daten .zahl { @apply text-right whitespace-nowrap tabular-nums; }
+    .daten td .marke { @apply mr-1 mb-1; }
+    .daten .platten { @apply w-80; }
+    .daten [type=checkbox] { @apply mt-1; }
+    .knopfzelle { @apply text-right whitespace-nowrap; }
+    .knopfzelle .knopf, .knopfzelle button { @apply ml-2; }
+    .besucher :is(td, th), .daten tr:has(.kuerzel) > * { @apply align-middle; }
+    .besucher .zahl + .fest { @apply md:pl-8; }
+    .anfrage { @apply font-mono text-xs/6 wrap-anywhere; }
+    .zeitentabelle :is(th, td):first-child:not(.zahl, [colspan]) { @apply w-10; }
+    .zeitentabelle .gruppe, .zeitentabelle .gruppe:hover { @apply bg-matt/60; }
+    .zeitentabelle .gruppe > * { @apply py-2 align-middle; }
+    .laufwerke { @apply max-w-sm; }
+    .daten .laufwerke tr { @apply border-0 hover:bg-transparent; }
+    .laufwerke th, .laufwerke td, .daten .laufwerke :is(th, td) { @apply px-0 py-0.5 align-middle font-normal; }
+    .laufwerke th, .daten .laufwerke th { @apply w-24 pr-3 font-normal whitespace-nowrap; }
+    .laufwerke td:last-child, .daten .laufwerke td:last-child { @apply w-20 pl-3 text-right whitespace-nowrap tabular-nums; }
+    .balken { @apply block h-1.5 w-full rounded-full; }
+    .balken .spur { @apply fill-linie; }
+    .balken .wert { @apply fill-wert; }
+    .balken .dringend { @apply fill-dringend; }
+
+    /* ---- Diagramme ---- */
+    /* Ohne Skript bleibt die Zeichenfläche weg, die Tabelle darunter hat dieselben Zahlen. */
+    .zeichenflaeche { @apply relative hidden h-60; }
+    .zeichenflaeche.gezeichnet { @apply block; }
+    .zeichenflaeche.flach { @apply h-36; }
+    .diagramm details { @apply mt-3 text-xs/5; }
+    .diagramm details summary { @apply text-leise hover:text-tinte; }
+    .diagramm table { @apply mt-1 max-w-lg; }
+    .diagramm th { @apply font-normal; }
+    .diagramm td { @apply text-right tabular-nums; }
+    .legende { @apply mt-0 mb-3 flex flex-wrap gap-x-4 text-xs/5 text-leise; }
+    .legende span { @apply inline-flex items-center gap-1.5; }
+    .legende span::before { content: ""; @apply size-2.5 rounded-xs bg-wert; }
+    .legende .dringend::before { @apply bg-dringend; }
+
+    /* ---- Menüs klappen über die Seite auf und verschieben nichts ---- */
+    .menue { @apply relative; }
+    .menue > summary { @apply list-none [&::-webkit-details-marker]:hidden; }
+    .menue > summary::after { content: ""; @apply mb-0.5 ml-1.5 inline-block size-1.5 rotate-45 border-r-[1.5px] border-b-[1.5px] border-current; }
+    .menue > .flaeche { @apply absolute top-full left-0 z-20 mt-2 w-max max-w-[min(28rem,86vw)] min-w-full rounded-lg bg-flaeche p-1.5 shadow-lg ring-1 ring-rand; }
+    .menue.rechts > .flaeche, .menue > .auswahl, .menue.abschliessen > .formular { @apply right-0 left-auto; }
+    .menue > .flaeche > a { @apply block rounded-md px-3 py-2 text-tinte tabular-nums hover:bg-matt hover:no-underline; }
+    .menue > .flaeche > a small { @apply block font-normal; }
+    .menue > .formular { @apply w-[26rem] p-4; }
+    .menue.abschliessen > .formular { @apply w-[34rem] max-w-[min(34rem,86vw)]; }
+    .menue > .auswahl { @apply grid max-h-96 w-[min(28rem,86vw)] gap-1 overflow-y-auto; }
+    .auswahl h3 { @apply mx-3 mt-2 mb-0 text-xs/5 text-leise; }
+    .auswahl p { @apply mx-3 my-1; }
+    .auswahl button { @apply grid w-full justify-start gap-0 bg-transparent text-left font-normal wrap-anywhere whitespace-normal shadow-none ring-0; }
+    .auswahl button span { @apply whitespace-pre-line; }
+
+    .menue.hoch > .flaeche, .eingabeleiste .menue > .flaeche { @apply top-auto bottom-full mt-0 mb-2; }
+    .menue.nur-symbol > summary { @apply relative flex text-leise hover:text-tinte; }
+    .menue.nur-symbol > summary::after { @apply hidden; }
+
+    /* ---- Seitenleiste: im Leitstand und auf mittleren Anzeigen nur Symbole ---- */
+    .mit-leiste { @apply md:grid md:grid-cols-[4.5rem_minmax(0,1fr)]; }
+    .leiste { @apply sticky top-0 flex h-dvh flex-col gap-6 overflow-y-auto bg-leiste px-3 py-4 text-leistentext scheme-dark; }
+    .leiste :focus-visible { @apply outline-white; }
+    .marke-name { @apply flex items-center justify-center gap-3 text-base font-semibold text-white; }
+    .marke-name .logo { @apply size-11 flex-none max-md:size-9; }
+    .grosses-logo .logo { @apply mx-auto size-28; }
+    /* Die Ringe drehen wie in den Programmen, außer wer Bewegung im System abgeschaltet hat. */
+    .aussenring, .innenring { transform-origin: 100px 100px; }
+    @media (prefers-reduced-motion: no-preference) {
+        .aussenring { animation: drehen 7.2s linear infinite; }
+        .innenring { animation: drehen 10.8s linear infinite reverse; }
+    }
+    .marke-name span, .leiste nav a span, #leistenknopf span { @apply sr-only; }
+    .leiste nav { @apply grid gap-1; }
+    .leiste nav hr { @apply my-2 border-white/10; }
+    .leiste nav a { @apply relative flex items-center justify-center gap-3 rounded-lg px-3 py-2.5 font-semibold hover:bg-white/8 hover:text-white; }
+    .leiste nav a[aria-current] { @apply bg-white/12 text-white; }
+    .leiste nav a[aria-current] .symbol { @apply text-logo; }
+    .leiste nav .anzahl { @apply absolute top-0.5 -right-1 min-w-5 px-1.5 text-[0.6875rem]/4.5; }
+    /* Darunter ist für die breite kein Platz, dort gibt es nichts zu wählen. */
+    #leistenknopf { @apply mt-auto justify-center rounded-lg bg-transparent px-3 py-2.5 text-leistentext shadow-none ring-0 hover:bg-white/8 hover:text-white max-xl:hidden; }
+    #leistenknopf .symbol { @apply text-current; }
+    .enge-leiste #leistenknopf .symbol { @apply -scale-x-100; }
+    @media (width >= 80rem) {
+        .mit-leiste:not(.enge-leiste) #leistenknopf { @apply justify-start gap-3 py-2; }
+        .mit-leiste:not(.enge-leiste) { @apply grid-cols-[15rem_minmax(0,1fr)]; }
+        .mit-leiste:not(.enge-leiste) .leiste { @apply px-4; }
+        .mit-leiste:not(.enge-leiste) .marke-name { @apply justify-start px-2; }
+        .mit-leiste:not(.enge-leiste) .leiste nav a { @apply justify-start py-2; }
+        .mit-leiste:not(.enge-leiste) :is(.marke-name span, .leiste nav a span, #leistenknopf span) { @apply not-sr-only; }
+        .mit-leiste:not(.enge-leiste) .leiste nav .anzahl { @apply static ml-auto px-2 text-xs/5; }
+    }
+
+    /* ---- Kopfzeile: auf jeder Seite dieselbe ---- */
+    .rahmen { @apply min-w-0; }
+    .oben { @apply sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-linie bg-flaeche px-4 sm:px-6; }
+    .suchknopf { @apply flex h-10 w-full max-w-xl items-center gap-3 rounded-lg bg-matt px-3 text-leise hover:text-tinte; }
+    .suchknopf span { @apply truncate; }
+    .suchknopf kbd { @apply ml-auto rounded border border-rand px-1.5 font-sans text-xs/5 whitespace-nowrap max-lg:hidden; }
+    .oben-rechts { @apply ml-auto flex flex-none items-center gap-4; }
+    .laufende-uhr { @apply flex items-center gap-2.5 rounded-full bg-gruengrund py-1 pr-1 pl-3 font-semibold text-gruen; }
+    .laufende-uhr::before { content: ""; @apply size-2 flex-none rounded-full bg-gruen; }
+    .laufende-uhr span { @apply max-w-64 truncate max-lg:sr-only; }
+    .laufende-uhr .ziffern { @apply rounded-full bg-flaeche px-2.5; }
+    #hinweise summary i { @apply absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-dringend ring-2 ring-flaeche; }
+    .oben .menue > .flaeche { @apply right-0 left-auto min-w-52; }
+    #hinweise > .flaeche { @apply max-h-[70vh] w-[min(24rem,86vw)] overflow-y-auto; }
+    #hinweise > .flaeche > a { @apply flex gap-3 py-2.5; }
+    #hinweise .punkt { @apply mt-2; }
+    #hinweise small { @apply block; }
+    .oben .flaeche p { @apply px-3 py-1.5; }
+    .oben .flaeche button { @apply w-full justify-start bg-transparent font-medium shadow-none ring-0 hover:bg-matt; }
+    #farben { @apply mx-3 my-1.5 flex-nowrap; }
+    #farben button { @apply w-auto flex-1 justify-center px-3 py-1 font-semibold text-leise hover:bg-transparent hover:text-tinte; }
+    #farben [aria-pressed=true] { @apply bg-flaeche text-tinte shadow-xs; }
+
+    /* ---- Startseite ---- */
+    .kacheln { @apply mb-5 grid gap-5 max-sm:grid-cols-2 max-sm:gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5; }
+    .kacheln > div { @apply flex items-center gap-4 rounded-xl bg-flaeche p-5 shadow-xs ring-1 ring-linie; }
+    .kacheln dt { @apply text-leise; }
+    .kacheln dd { @apply text-xs/5 text-leise; }
+    .kacheln dd.fehler { @apply text-rot; }
+    .kacheln dd.warnung { @apply font-semibold text-gelb; }
+    .kacheln .gross { @apply text-2xl/8 font-semibold tracking-tight text-tinte tabular-nums; }
+    .kacheln .gross a { @apply font-semibold text-tinte; }
+    .startseite { @apply grid items-start gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]; }
+    .startseite .haupt-spalten { @apply 4xl:grid-cols-1; }
+    .aufgaben > li { @apply relative flex items-center gap-4 border-t border-linie px-5 py-4 hover:bg-matt/50; }
+    .aufgaben > li > div { @apply min-w-0 flex-1; }
+    .aufgaben p { @apply my-0 flex max-w-none flex-wrap items-center gap-x-2.5 gap-y-1; }
+    .aufgaben p.text { @apply line-clamp-1; }
+    .aufgaben .kuerzel { @apply size-10 text-sm; }
+    .aufgaben > li > .knopf, .aufgaben form { @apply relative w-32 flex-none; }
+    .aufgaben button { @apply w-full; }
+    .tagesplan > li { @apply relative grid grid-cols-[2.75rem_0.75rem_minmax(0,1fr)] gap-x-4 pb-5 last:pb-1; }
+    .tagesplan > li > div { @apply col-start-3; }
+    .tagesplan .zeit { @apply ml-0 text-right text-sm/6 font-semibold text-tinte; }
+    .tagesplan > li::before { content: ""; @apply absolute top-1.5 left-[3.75rem] size-3 rounded-full bg-rand; }
+    .tagesplan > li:not(:last-child)::after { content: ""; @apply absolute top-6 -bottom-0.5 left-[4.09rem] w-px bg-linie; }
+    .tagesplan > .gut::before { @apply bg-gruen; }
+    .tagesplan > .arbeitsunfaehig::before { @apply bg-dringend; }
+    .tagesplan > .stoert::before { @apply bg-kante; }
+    .tagesplan > .neu::before { @apply bg-voll; }
+    .tagesplan p { @apply my-0 flex items-center justify-between gap-3; }
+    .tagesplan p a { @apply text-tinte; }
+    .tagesplan p + p { @apply text-leise; }
+    .zeilen > li.block { @apply block; }
+    .zeilen > li.block p { @apply my-0 max-w-none; }
+    .zeilen > li.block .laufwerke { @apply mt-1.5 max-w-none; }
+    .dienste { @apply grid gap-2.5; }
+    .dienste li { @apply flex items-baseline gap-2.5; }
+    .dienste b { @apply font-medium; }
+    .dienste .punkt { @apply self-center; }
+    .dienste span { @apply ml-auto text-right text-leise; }
+    .dienste span.fehler { @apply text-rot; }
+
+    /* ---- Leitstand: Karten wie überall, nur füllen sie die Höhe, und jede rollt für sich ---- */
+    main.leitstand { @apply grid h-[calc(100dvh-4rem)] max-w-none grid-cols-[23rem_minmax(0,1fr)] gap-4 p-4 max-xl:grid-cols-[18rem_minmax(0,1fr)] 2xl:gap-5 2xl:p-6; }
+    /* Das breite Menü nimmt der Liste etwas ab, nicht dem Chat. */
+    @media (80rem <= width < 100rem) {
+        .mit-leiste:not(.enge-leiste) main.leitstand { @apply grid-cols-[18rem_minmax(0,1fr)]; }
+    }
+    .leitstand .spalte { @apply overflow-y-auto; }
+    .leitstand .spalte, .meldungskopf, .platz, #einzeln.leerer-platz { @apply rounded-xl bg-flaeche shadow-xs ring-1 ring-linie; }
+    .spalte, .blatt, .umfeld, #nachrichten { scrollbar-width: thin; }
+    .spaltenkopf { @apply sticky top-0 z-10 border-b border-linie bg-flaeche px-4 pt-4 pb-3; }
+    .spaltenkopf h1 { @apply mb-3 text-xl/7; }
+    .spaltenkopf .umschalter { @apply grid grid-cols-3; }
+    .spalte > .leer { @apply px-4 py-6; }
+    main a.terminhinweis { @apply flex gap-3 border-b border-linie bg-gelbgrund px-4 py-2.5 font-normal text-gelb hover:no-underline; }
+    .terminhinweis .symbol { @apply mt-1; }
+    .terminhinweis span span { @apply block text-xs/5; }
+    .postfach > li { @apply border-b border-linie; }
+    .postfach a { @apply relative grid grid-cols-[2.25rem_minmax(0,1fr)] gap-3 px-4 py-3.5 font-normal text-tinte hover:bg-matt/60 hover:no-underline focus-visible:-outline-offset-2; }
+    .postfach a[aria-current] { @apply bg-gewaehlt; }
+    .postfach a[aria-current]::before { content: ""; @apply absolute inset-y-0 left-0 w-1 bg-voll; }
+    .postfach a[aria-current] .kuerzel { @apply bg-flaeche; }
+    .postfach .text { @apply line-clamp-1 text-leise; }
+    .postfach .marken { @apply mt-1; }
+    .kopfzeile { @apply flex items-baseline gap-3; }
+    .kopfzeile b { @apply truncate; }
+    .kopfzeile .zeit { @apply flex-none; }
+
+    #einzeln { @apply grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)_20rem] grid-rows-[auto_minmax(0,1fr)] gap-4 2xl:gap-5 3xl:grid-cols-[minmax(0,1fr)_24rem]; }
+    .meldungskopf { @apply col-span-full px-4 pt-5 sm:px-6; }
+    .aktenkopf { @apply -mx-4 -mt-6 mb-6 border-b border-linie bg-flaeche px-4 pt-5 sm:-mx-6 sm:px-6; }
+    .titelzeile { @apply flex flex-wrap items-start gap-4; }
+    .titel { @apply min-w-0 flex-[1_1_24rem]; }
+    .titel h1 { @apply text-xl/7 focus:outline-0; }
+    .meldungskopf h1 { @apply line-clamp-2; }
+    .titel p { @apply mt-1 mb-0 flex max-w-none flex-wrap items-center gap-x-4 gap-y-1 text-leise; }
+    .titel p span:has(.symbol) { @apply inline-flex items-center gap-1.5; }
+    .aktenkopf .titelzeile { @apply items-center; }
+    .aktenkopf h1 { @apply text-2xl/8; }
+    .aktenkopf .kuerzel { @apply size-16 text-xl; }
+    .aktenkopf .titel p a { @apply text-inherit; }
+    .brotkrumen { @apply mt-0 mb-3 flex items-center gap-2 text-leise; }
+    .brotkrumen a { @apply font-normal text-leise; }
+    .brotkrumen span { @apply text-tinte; }
+    .brotkrumen span::before { content: ""; @apply mr-3 mb-0.5 inline-block size-1.5 rotate-45 border-t-[1.5px] border-r-[1.5px] border-leise; }
+    .werkzeuge { @apply flex flex-wrap items-center gap-2; }
+    .meldungskopf p.fehler { @apply mb-0; }
+    .blattreiter { @apply mt-3 -mb-px flex gap-7 overflow-x-auto [scrollbar-width:none]; }
+    .blattreiter a { @apply flex flex-none items-center gap-2 border-b-2 border-transparent py-2.5 font-semibold text-leise hover:border-rand hover:text-tinte hover:no-underline focus-visible:-outline-offset-2; }
+    .blattreiter a span { @apply rounded-full bg-matt px-2 text-xs/5 tabular-nums; }
+    .blattreiter a[aria-current] { @apply border-voll text-akzent; }
+
+    /* Welches Blatt vorn liegt, steht an der Meldung. So wechselt es ohne neues Laden, und ohne Skript mit. */
+    .platz { @apply relative min-h-0 min-w-0; }
+    .blatt { @apply hidden h-full overflow-y-auto rounded-xl px-4 py-6 sm:px-6; }
+    .blatt .karte { @apply shadow-none; }
+    [data-reiter=chat] > .platz > [data-blatt=chat], [data-reiter=verlauf] > .platz > [data-blatt=verlauf], [data-reiter=computer] > .platz > [data-blatt=computer],
+    [data-reiter=kunde] > .platz > [data-blatt=kunde], [data-reiter=foto] > .platz > [data-blatt=foto], [data-reiter=ueberblick] > .platz > .blatt:first-child { @apply block; }
+    .blatt h2 { @apply mt-0 mb-3; }
+    .blattspalten { @apply grid gap-x-10 gap-y-6 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]; }
+    .angabenkarten { @apply grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] items-start gap-5; }
+    .angabenkarten .kundennotiz { @apply mt-4; }
+    .angabenkarten .laufwerke { @apply mt-3 max-w-none; }
+
+    .uhr { @apply flex items-center justify-between gap-2; }
+    .uhr .ziffern { @apply text-2xl/8 font-semibold text-leise; }
+    .uhr.laeuft .ziffern { @apply text-tinte; }
+
+    /* Das Gespräch füllt die Höhe, geschrieben wird immer unten. */
+    [data-reiter] > .platz > .blatt.gespraech { @apply flex-col bg-flaeche p-0; }
+    [data-reiter=chat] > .platz > .gespraech, [data-reiter=ueberblick] > .platz > .gespraech:first-child { @apply flex; }
+    #nachrichten { @apply min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8; }
+    .gespraech ol { @apply grid gap-5; }
+    .gespraech li { @apply grid max-w-[min(36rem,85%)] justify-items-end justify-self-end wrap-anywhere; }
+    .gespraech li span { @apply rounded-2xl rounded-br-sm bg-voll px-4 py-2.5 text-[0.95rem]/6 whitespace-pre-wrap text-white; }
+    .gespraech li small { @apply mb-1; }
+    .gespraech li.vom-kunden { @apply justify-items-start justify-self-start; }
+    .gespraech li.vom-kunden span { @apply rounded-br-2xl rounded-bl-sm bg-matt text-tinte; }
+    .gespraech li.ungelesen span { @apply bg-gewaehlt ring-1 ring-akzent/40; }
+    .gespraech #nachrichten :is(p, form) { @apply mt-4 mb-0; }
+    .eingabe { @apply border-t border-linie px-4 py-4 sm:px-8; }
+    div.eingabe { @apply my-4 rounded-xl border-t-0 p-3 ring-1 ring-rand focus-within:ring-2 focus-within:ring-akzent max-sm:mx-3 sm:mx-8; }
+    p.eingabe { @apply my-0 max-w-none; }
+    .eingabe textarea { @apply mt-0 field-sizing-content max-h-60 min-h-14 resize-none px-1 py-0 text-[0.95rem]/6 outline-0 focus:outline-0; }
+    .eingabeleiste { @apply mt-2 flex flex-wrap items-center gap-1; }
+    .eingabeleiste > .menue > summary { @apply inline-flex items-center gap-1.5 rounded-md bg-transparent px-2 py-1.5 font-semibold text-leise shadow-none ring-0 hover:bg-matt hover:text-tinte; }
+    .eingabeleiste .auswahl { @apply right-auto left-0; }
+    .textfeld:not(.eingabe) { @apply grid grid-cols-[minmax(0,1fr)_auto] items-baseline; }
+    .textfeld:not(.eingabe) textarea { @apply col-span-full mt-2 field-sizing-content max-h-80 min-h-26; }
+    .rueckrufmenue .textfeld textarea { @apply min-h-14 px-3 py-1.5 outline-1 focus:outline-2; }
+    .fuss { @apply flex flex-wrap items-center justify-between gap-x-4 gap-y-3; }
+    .minuten { @apply flex items-center gap-2; }
+    .minuten input { @apply mt-0 w-20; }
+
+    /* Verlauf als Zeitstrahl */
+    .ablauf li { @apply relative grid grid-cols-[6.5rem_minmax(0,1fr)] items-baseline pb-3 pl-8; }
+    .ablauf li::before { content: ""; @apply absolute top-1.5 left-1 size-3 rounded-full bg-flaeche ring-2 ring-rand ring-inset; }
+    .ablauf li:last-child::before { @apply bg-voll ring-voll; }
+    .ablauf li:not(:last-child)::after { content: ""; @apply absolute top-5 -bottom-1 left-[0.6rem] w-px bg-rand; }
+    .ablauf .zeit { @apply ml-0; }
+    blockquote { @apply mb-3 rounded-lg bg-flaeche px-4 py-3 wrap-anywhere whitespace-pre-wrap ring-1 ring-linie; }
+    blockquote small { @apply block; }
+    .foto img { @apply block max-h-[calc(100dvh-18rem)]; }
+    #geaendert { @apply absolute inset-x-0 top-3 z-10 mx-auto my-0 shadow-lg; }
+    #einzeln.leerer-platz { @apply grid grid-cols-1 grid-rows-none place-content-center justify-items-center p-8 text-center; }
+    .leerer-platz svg { @apply size-12 fill-none stroke-leise stroke-1; }
+
+    /* Rechts: Angaben zum Nachschlagen */
+    /* Der Rand von einem Punkt lässt den Linien der Karten Platz, sonst schnitte das Rollen sie ab. */
+    .umfeld { @apply -m-px grid content-start gap-4 overflow-y-auto p-px; }
+    .umfeld .karte { @apply p-4; }
+    .umfeld h2 { @apply mt-0 mb-3 flex items-baseline justify-between text-sm/6; }
+    .umfeld h2 b { @apply text-xs/5 text-leise; }
+    .umfeld .angaben { @apply grid-cols-[5.5rem_minmax(0,1fr)] gap-y-1.5; }
+    .umfeld .laufwerke { @apply mt-3 max-w-none border-t border-linie pt-2; }
+    .umfeld p { @apply mt-3 mb-0 flex flex-wrap gap-1.5; }
+    .umfeld .umbruch { @apply mt-0 mb-1 block; }
+    .umfeld .zeilen { @apply mt-3; }
+    .umfeld .zeilen.terminliste { @apply mt-0; }
+    .umfeld .zeilen.terminliste > li { @apply grid-cols-1 py-0; }
+    .umfeld details:not(.menue) { @apply mt-3; }
+
+    /* ---- Kundenakte ---- */
+    .computerkarten { @apply grid grid-cols-[repeat(auto-fill,minmax(min(100%,26rem),1fr))] gap-4; }
+    .computerkarten > section { @apply grid content-start gap-3 rounded-lg bg-flaeche p-4 ring-1 ring-linie; }
+    .computerkarten p { @apply my-0; }
+    .computerkarten .laufwerke { @apply max-w-none; }
+    .pckopf { @apply flex items-center gap-3; }
+    .pckopf .kachel { @apply size-10; }
+    .pckopf > div:not(.knoepfe) { @apply min-w-0 flex-1 wrap-anywhere; }
+    .pckopf small { @apply block; }
+    main a.kalenderblatt { @apply flex items-center gap-4 font-normal text-tinte hover:no-underline; }
+    .kalenderblatt > span:first-child { @apply w-14 flex-none overflow-hidden rounded-lg text-center ring-1 ring-linie; }
+    .kalenderblatt > span:first-child small { @apply block bg-voll font-semibold text-white; }
+    .kalenderblatt > span:first-child b { @apply block py-1 text-xl/7; }
+    .kalenderblatt > span:last-child small { @apply block text-sm/6; }
+
+    /* ---- Termine: je Tag eine Spalte ---- */
+    .woche { @apply grid auto-cols-[minmax(0,1fr)] grid-flow-col gap-px overflow-hidden rounded-xl bg-linie shadow-xs ring-1 ring-linie max-lg:grid-flow-row; }
+    .woche section { @apply flex min-h-96 flex-col gap-2 bg-flaeche p-3 max-lg:min-h-0; }
+    .woche .frei { @apply max-lg:hidden; }
+    .woche h2 { @apply mt-0 mb-1 flex items-center justify-between text-sm/6; }
+    .woche h2 span { @apply font-normal text-leise tabular-nums; }
+    .woche .heute h2 { @apply text-akzent; }
+    .woche .heute h2 span { @apply rounded-full bg-voll px-2 font-semibold text-white; }
+    .freier-tag { @apply my-0 rounded-md bg-gelbgrund px-3 py-1 text-xs/5 text-gelb; }
+    main a.eintrag { @apply grid rounded-md border-l-[3px] border-voll bg-gewaehlt px-3 py-2 font-normal wrap-anywhere text-tinte hover:no-underline hover:ring-1 hover:ring-akzent; }
+    main a.eintrag.rueckruf { @apply border-kante bg-gelbgrund; }
+    main a.eintrag.erledigt { @apply border-rand bg-matt text-leise; }
+    .eintrag .zeit { @apply ml-0 text-current; }
+    main a.dazu { @apply mt-auto rounded-md py-2 text-center text-xs/5 font-normal text-leise hover:bg-matt hover:no-underline; }
+    .terminseite { @apply grid items-start gap-5 lg:grid-cols-[minmax(0,36rem)_minmax(0,22rem)]; }
+    .reihe-info h2 { @apply mt-0 mb-1 text-sm/6; }
+    .reihe-info p { @apply my-1; }
+    .folgetermine { @apply my-1 leading-7; }
+    .absagen { @apply grid justify-items-start gap-2; }
+
+    /* ---- Seiten mit mehreren Karten ---- */
+    .akte, .uebergabe { @apply grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_26rem]; }
+    .haupt-spalten, .neben-spalte { @apply grid min-w-0 items-start gap-5; }
+    .haupt-spalten { @apply 4xl:grid-cols-2; }
+    .neben-spalte details:not(.menue) { @apply mt-2; }
+    .neben-spalte details[open] > summary { @apply mb-3; }
+    .nebeneinander { @apply grid grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))] items-start gap-5; }
+    .nebeneinander section { @apply min-w-0; }
+
+    /* ---- Suche und Hinweise über der Seite ---- */
+    #suchfenster { @apply mx-auto mt-[12vh] w-[min(44rem,calc(100vw-2rem))] rounded-xl bg-flaeche p-4 text-tinte shadow-2xl ring-1 ring-rand backdrop:bg-[#0b1826]/50; }
+    #suchfenster .suche { @apply mb-0; }
+    #suchfenster input[type=search] { @apply h-11 max-w-none text-base; }
+    #treffer { @apply max-w-2xl; }
+    #suchfenster #treffer { @apply max-h-[60vh] overflow-y-auto; }
+    #treffer h2 { @apply mt-4 mb-1 text-xs/5 text-leise; }
+    #treffer ul { @apply my-0 list-none pl-0; }
+    #treffer a { @apply block rounded-md px-3 py-2 font-normal text-tinte hover:bg-matt hover:no-underline focus-visible:bg-gewaehlt focus-visible:-outline-offset-2; }
+    #meldezeile { @apply fixed bottom-4 left-1/2 z-30 -translate-x-1/2 rounded-md bg-rotgrund px-4 py-2 text-rot shadow-lg ring-1 ring-rot/30; }
+
+    /* ---- Weniger Platz: Was rechts stand, bekommt einen eigenen Reiter ---- */
+    @media (width >= 80rem) {
+        /* Der Rollbalken steht im Außenrand, damit die Karten mit dem Kopf darüber abschließen. */
+        .umfeld { scrollbar-gutter: stable; margin-right: -11px; }
+        .blattreiter a[data-reiter=ueberblick] { @apply hidden; }
+        #einzeln[data-reiter=ueberblick] .blattreiter a:first-child { @apply border-voll text-akzent; }
+    }
+    @media (width < 80rem) {
+        #einzeln { @apply grid-cols-1; }
+        .umfeld { @apply hidden; }
+        #einzeln[data-reiter=ueberblick] > .umfeld { @apply grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] items-start; }
+        #einzeln[data-reiter=ueberblick] > .platz { @apply hidden; }
+        .aktenkopf .werkzeuge { @apply w-full; }
+    }
+    /* Kein Platz neben dem Knopf: Das Menü klappt dann unter der ganzen Werkzeugzeile auf. */
+    @media (width < 64rem) {
+        .werkzeuge { @apply relative; }
+        .werkzeuge > .menue { @apply static; }
+        .werkzeuge > .menue > .flaeche { @apply max-w-full min-w-0; }
+    }
+
+    /* ---- Telefon ---- */
+    @media (width < 48rem) {
+        .leiste { @apply static h-auto flex-row items-center gap-3 px-3 py-2; }
+        /* Eine Zeile zum Wischen. Das Skript rückt den aktuellen Bereich ins Bild. */
+        .leiste nav { @apply flex min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]; }
+        .leiste nav hr { @apply hidden; }
+        .leiste nav a { @apply flex-none px-3 py-1.5; }
+        .leiste nav a span { @apply not-sr-only; }
+        .leiste nav .symbol { @apply hidden; }
+        .leiste nav .anzahl { @apply static; }
+        .oben { @apply gap-3 px-3; }
+        .suchknopf { @apply w-10 flex-none justify-center px-0; }
+        .suchknopf span { @apply sr-only; }
+        .oben-rechts { @apply gap-3; }
+        .oben .knopf span { @apply sr-only; }
+        .oben .knopf { @apply size-9 px-0; }
+        .kacheln > div { @apply p-4 last:odd:col-span-2; }
+        .kacheln .kachel { @apply hidden; }
+        .aufgaben > li { @apply flex-wrap; }
+        .aufgaben > li > div { @apply flex-[1_1_60%]; }
+        .aufgaben > li > .knopf, .aufgaben form { @apply ml-14; }
+        .aufgaben p.text { @apply line-clamp-2; }
+        main.leitstand { @apply block h-auto p-3; }
+        main.leitstand:has(#einzeln.start) .postfach a[aria-current] { @apply bg-transparent before:hidden; }
+        main.leitstand:has(#einzeln.start) .postfach a[aria-current] .kuerzel { @apply bg-gewaehlt; }
+        .spaltenkopf { @apply static; }
+        main.leitstand:has(#einzeln:not(.start)) .spalte, #einzeln.start:not(.leerer-platz) { @apply hidden; }
+        #einzeln:not(.leerer-platz) { @apply grid grid-cols-1 grid-rows-none gap-3; }
+        .blatt { @apply h-auto overflow-visible; }
+        #nachrichten { @apply overflow-visible; }
+        div.eingabe { @apply sticky bottom-3 z-10 bg-flaeche shadow-lg; }
+        p.nur-schmal { @apply mt-0 mb-3; }
+        .titelzeile .kuerzel { @apply hidden; }
+        .titel { @apply flex-[1_1_100%]; }
+        .menue.abschliessen > .formular { @apply fixed inset-x-0 top-auto bottom-0 z-40 max-h-[90vh] w-auto max-w-none overflow-y-auto rounded-none; }
+        .textfeld label small { @apply ml-0 block; }
+        .kopf .knoepfe.rechts, .filter .rechts, .filter .suche { @apply ml-0; }
+        .filter > *, .filter .suche { @apply flex-[1_1_100%]; }
+        .filter select { @apply min-w-0 flex-[1_1_9rem]; }
+
+        /* Tabellen werden zu Blöcken mit Bezeichnung vor jedem Wert. */
+        .stapel, .stapel > tbody { @apply block; }
+        .stapel > thead { @apply hidden; }
+        .stapel > tbody > tr { @apply grid gap-1 px-4 py-3; }
+        .daten.stapel > tbody > tr > * { @apply w-auto p-0 text-left; }
+        .stapel > tbody > tr > td[data-name] { @apply grid grid-cols-[9rem_minmax(0,1fr)] justify-items-start; }
+        .stapel > tbody > tr > td[data-name]::before { content: attr(data-name); @apply text-leise; }
+        .stapel > tbody > tr > .nur-breit { @apply hidden; }
+        .stapel .knopfzelle .knopf { @apply mt-1 mr-2 ml-0; }
+        .stapel > tbody > tr > td[data-name] > small { @apply col-start-2; }
+        .stapel > tbody > tr > td[data-name="Laufwerke"] { @apply block; }
+        .stapel > tbody > tr > td[data-name="Laufwerke"]::before { content: none; }
+        .stapel > tbody > tr > td[data-name="Hinweise"]:not(:has(.marke)) { @apply hidden; }
+        .zeitentabelle, .zeitentabelle tbody { @apply block; }
+        .zeitentabelle thead { @apply hidden; }
+        .zeitentabelle tr { @apply grid grid-cols-[1.8rem_auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-4 py-2; }
+        .daten.zeitentabelle tr > * { @apply w-auto p-0; }
+        .zeitentabelle tr:not(.gruppe) > :nth-child(1) { grid-area: 1 / 1 / 3; }
+        .zeitentabelle tr:not(.gruppe) > :nth-child(3) { grid-area: 2 / 2 / auto / 4; }
+        .zeitentabelle tr:not(.gruppe) > :nth-child(4) { grid-area: 1 / 4; }
+        .zeitentabelle tr:not(.gruppe) > :nth-child(5) { grid-area: 1 / 3; }
+        .zeitentabelle tr:not(.gruppe) > :nth-child(6) { grid-area: 2 / 4; }
+        .zeitentabelle tr.gruppe > :nth-child(1) { @apply col-span-3 text-left; }
+        .zeitentabelle tr.gruppe > :nth-child(3) { @apply col-span-full; }
+    }
+}
+
+@keyframes drehen { to { transform: rotate(360deg); } }

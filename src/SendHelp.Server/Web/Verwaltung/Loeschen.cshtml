@@ -1,0 +1,22 @@
+@page "/loeschen/{art}/{id:long}"
+@model LoeschenModel
+@{
+    ViewData["Title"] = Model.Titel;
+    ViewData["Bereich"] = Model.Zurueck == "/verwaltung" ? "verwaltung" : "kunden";
+}
+<div class="kopf"><h1>@Model.Titel</h1></div>
+<div class="karte formular schmal">
+    <p><b>@Model.Name</b> wird endgültig gelöscht:</p>
+    <ul>
+        @foreach (var f in Model.Folgen) {<li>@f</li>}
+    </ul>
+    <p class="leise">In den Sicherungen steht alles noch bis zu 14 Tage.</p>
+    @if (Model.Fehler is not null) {
+        <p class="fehler" role="alert">@Model.Fehler</p>
+    }
+    <form method="post" class="formular">
+        <input type="hidden" name="name" value="@Model.Name">
+        <label>Einmalcode aus der Authenticator-App <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
+        <div class="knoepfe"><button class="gefahr-voll">Endgültig löschen</button><a class="knopf" href="@Model.Zurueck">Abbrechen</a></div>
+    </form>
+</div>

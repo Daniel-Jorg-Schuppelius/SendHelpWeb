@@ -1,0 +1,57 @@
+@page "/termin/{id:long?}"
+@model TerminModel
+@{
+    var t = Model.Termin;
+    ViewData["Title"] = t is null ? "Neuer Termin" : "Termin";
+    ViewData["Bereich"] = "termine";
+}
+<p class="weg"><a href="/termine">Termine</a></p>
+<div class="kopf"><h1>@(t is null ? "Neuer Termin" : $"{Ansicht.Terminzeit(t.Beginn)}, {t.Kunde}")</h1></div>
+@if (t is null && Model.Kunde is not null) {
+    <p>@Model.Kunde</p>
+}
+@if (t?.MeldungId is { } meldung) {
+    <p><a href="/meldung/@meldung">Zur Meldung</a> <span class="leise text">@t.Meldungstext</span></p>
+}
+@if (Model.Fehler is not null) {
+    <p class="fehler" role="alert">@Model.Fehler</p>
+}
+@if (t is null && Model.Kunde is null && Model.Formular.Kunden.Count == 0) {
+    <p>Dafür braucht es zuerst einen Kunden. <a href="/kunden">Kunde anlegen</a></p>
+} else {
+    <div class="terminseite">
+        <partial name="_Terminformular" model="Model.Formular" view-data='new ViewDataDictionary(ViewData) { ["Klasse"] = "karte formular" }' />
+        @if (t is not null) {
+            <div class="karte formular">
+                @if (t.Erledigt) {
+                    <p><span class="marke gut">Erledigt</span></p>
+                } else {
+                    <form method="post" asp-page="/Termine/Termin" asp-page-handler="Erledigt" asp-route-id="@t.Id" class="formular">
+                        <label class="kurz">Minuten <input name="minuten" type="number" min="1" max="@Zeiten.MinutenHoechstens" value="@Model.Minutenvorschlag"></label>
+                        <p class="leise">@(Model.Minutenvorschlag is null ? "Zu dieser Meldung ist schon Zeit erfasst. Leer trägt nichts ein." : "Kommt in die Zeiterfassung. Leer trägt nichts ein.")</p>
+                        <button>Termin erledigt</button>
+                    </form>
+                }
+                <p><a href="/termin/@(t.Id).ics">Für Outlook herunterladen</a></p>
+                @if (Model.Serie is { } s) {
+                    <div class="reihe-info">
+                        <h2>Wiederkehrend</h2>
+                        <p>@Ansicht.Rhythmus(s)@(s.Bis is { } bis ? $", bis {Ansicht.Datum(bis)}" : "").</p>
+                        @if (Model.Weitere.Count > 0) {
+                            <p>Danach:</p>
+                            <ul class="folgetermine">
+                                @foreach (var f in Model.Weitere.Take(6)) {<li><a href="/termin/@f.Id">@Ansicht.Terminzeit(f.Beginn)</a></li>}
+                            </ul>
+                            <p><a href="/termin/@(t.Id).ics?reihe=true">Alle kommenden für Outlook herunterladen</a></p>
+                        }
+                    </div>
+                }
+                <form method="post" asp-page="/Termine/Termin" asp-page-handler="Loeschen" asp-route-id="@t.Id" class="absagen">
+                    @if (t is { Mitgeteilt: true, Mitteilbar: true, Erledigt: false }) {<p class="leise">Der Kunde liest dann in seiner Meldung, dass der Termin ausfällt.</p>}
+                    <button class="knopf gefahr">@(t.Erledigt ? "Entfernen" : Model.Serie is null ? "Absagen" : "Nur diesen absagen")</button>
+                    @if (Model.Serie is not null && !t.Erledigt) {<button class="knopf gefahr" name="folgende" value="true">Diesen und alle folgenden absagen</button>}
+                </form>
+            </div>
+        }
+    </div>
+}

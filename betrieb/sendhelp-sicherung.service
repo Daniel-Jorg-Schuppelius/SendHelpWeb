@@ -1,0 +1,10 @@
+[Unit]
+Description=Sicherung von SendHelp auf die Synology
+Wants=network-online.target
+After=network-online.target sendhelp-tresor.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/sendhelp-tresor sichern
+ExecStopPost=/usr/local/sbin/sendhelp-tresor melden
+TimeoutStartSec=15min

@@ -1,0 +1,81 @@
+@page "/zeiten/uebergabe"
+@model UebergabeModel
+@{
+    ViewData["Title"] = "Zeiten an workDiary";
+    ViewData["Bereich"] = "zeiten";
+    var kunden = Model.Zeilen.Select(z => (z.Zeit.KundeId, z.Zeit.Kunde)).Distinct().OrderBy(k => k.Kunde, StringComparer.OrdinalIgnoreCase).ToList();
+    var ohne = kunden.Count(k => !Model.Projekte.ContainsKey(k.KundeId));
+    var ids = string.Join(',', Model.Zeilen.Select(z => z.Zeit.Id));
+    var monat = Model.Monat is { } m ? ZeitenModel.Kurz(m) : null;
+}
+<p class="weg"><a href="/zeiten@(Model.Auswahl)">Zeiten</a></p>
+<div class="kopf"><h1>An workDiary übergeben@(Model.Monat is { } im ? $": {Ansicht.Monat(im)}" : "")</h1></div>
+@if (Model.Fehler is not null) {
+    <p class="fehler" role="alert">@Model.Fehler</p>
+}
+@if (Model.Fertig is { } fertig) {
+    <p class="gespeichert" role="status">@(fertig == 1 ? "Ein Eintrag ist" : $"{fertig} Einträge sind") jetzt als abgerechnet markiert.</p>
+}
+@if (Model.Zeilen.Count == 0) {
+    <p class="leer">Hier ist nichts mehr offen.</p>
+} else {
+    <div class="uebergabe">
+        <section class="karte">
+            <h2>Was übergeben wird</h2>
+            <div class="rollbar-innen">
+            <table class="daten stapel">
+                <thead><tr><th scope="col">Tag</th><th scope="col">Uhrzeit</th><th scope="col">Kunde</th><th scope="col">Wofür</th><th scope="col" class="zahl">Zeit</th></tr></thead>
+                <tbody>
+                    @foreach (var z in Model.Zeilen) {
+                        <tr>
+                            <th scope="row" class="fest">@Ansicht.Datum(z.Zeit.Tag)</th>
+                            <td data-name="Uhrzeit" class="fest"><span><a href="/zeit/@(z.Zeit.Id)?zurueck=@Uri.EscapeDataString("/zeiten/uebergabe" + Model.Auswahl)">@Zeiten.Uhrtext(z.Beginn) bis @Zeiten.Uhrtext(z.Ende)</a> @if (z.Vorschlag) {<span class="marke stoert">Vorschlag</span>}</span></td>
+                            <td data-name="Kunde">@z.Zeit.Kunde</td>
+                            <td data-name="Wofür">@(z.Zeit.Wofuer ?? "–")</td>
+                            <td data-name="Zeit" class="zahl">@Zeiten.Dauer(z.Zeit.Minuten)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+            <p>Zusammen <b>@Zeiten.Dauer(Model.Zeilen.Sum(z => z.Zeit.Minuten))</b></p>
+            @if (Model.Zeilen.Any(z => z.Vorschlag)) {
+                <p class="leise">workDiary verlangt Beginn und Ende. Wo du nur Minuten eingetragen hast, steht als Vorschlag der nächste freie Platz ab Beginn der Servicezeit. Ein Klick auf die Uhrzeit ändert sie. Beim Herunterladen werden die Vorschläge fest eingetragen.</p>
+            }
+        </section>
+        <div class="neben-spalte">
+            <section class="karte">
+                <h2>1. Zuordnen</h2>
+                <form method="post" asp-page-handler="Zuordnung" class="formular">
+                    <input type="hidden" name="monat" value="@monat">
+                    <input type="hidden" name="kunde" value="@Model.Kunde">
+                    <label>Deine E-Mail-Adresse in workDiary <input type="email" name="mail" value="@Model.Mail" maxlength="@SendHelp.Server.Vertrag.Grenzen.Mail"></label>
+                    @foreach (var k in kunden) {
+                        <label>Projekt für @k.Kunde <input name="projekt[@k.KundeId]" value="@Model.Projekte.GetValueOrDefault(k.KundeId)" maxlength="@KundenGrenzen.Projekt" placeholder="@k.Kunde"></label>
+                    }
+                    <p class="leise">Nummer oder genauer Name des Projekts in workDiary. @(ohne > 0 ? "Bleibt ein Feld leer, geht der Name des Kunden mit." : "")</p>
+                    <button>Speichern</button>
+                </form>
+            </section>
+            <section class="karte">
+                <h2>2. Datei einlesen</h2>
+                <form method="post" asp-page-handler="Datei">
+                    <input type="hidden" name="monat" value="@monat">
+                    <input type="hidden" name="kunde" value="@Model.Kunde">
+                    <button class="haupt" name="ids" value="@ids" disabled="@(Model.Mail is null)">Datei herunterladen</button>
+                </form>
+                <p class="leise">@(Model.Mail is null ? "Dafür fehlt oben noch deine E-Mail-Adresse." : "In workDiary beim Datenimport „Projektzeiten“ wählen und die Datei hochladen. Zweimal einlesen schadet nicht, es entsteht nichts doppelt.")</p>
+                <p class="leise">Kennt workDiary ein Projekt nicht, überspringt es die Zeile und legt sie in die Zuordnung. Trag dann hier das richtige Projekt ein und lies die Datei noch einmal ein.</p>
+            </section>
+            <section class="karte">
+                <h2>3. Abschließen</h2>
+                <p>Erst wenn alles in workDiary steht:</p>
+                <form method="post" asp-page-handler="Fertig">
+                    <input type="hidden" name="monat" value="@monat">
+                    <input type="hidden" name="kunde" value="@Model.Kunde">
+                    <button name="ids" value="@ids">Als abgerechnet markieren</button>
+                </form>
+            </section>
+        </div>
+    </div>
+}
