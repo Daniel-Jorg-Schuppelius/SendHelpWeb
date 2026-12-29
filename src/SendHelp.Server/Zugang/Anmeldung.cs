@@ -95,6 +95,36 @@ public sealed class Anmeldung(Datenbank datenbank, TimeProvider uhr) {
         return db.Zeilen("SELECT id, name, mail FROM betreuer WHERE id = $id", KontoLesen, ("$id", id)).FirstOrDefault();
     }
 
+    /// <summary>Name und E-Mail-Adresse ändern. Sitzungen bleiben, das Kennwort auch.</summary>
+    /// <returns>Was nicht stimmt, oder null, wenn gespeichert ist.</returns>
+    public string? Aendern(long id, string? name, string? mail) {
+        (name, mail) = (name?.Trim() ?? "", mail?.Trim() ?? "");
+        if (name.Length is 0 or > Vertrag.Grenzen.Name) {
+            return "Bitte einen Namen angeben.";
+        }
+        if (mail.Length > 0 && !Vertrag.Mailadresse.Gueltig(mail)) {
+            return "Die E-Mail-Adresse stimmt nicht.";
+        }
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        if (db.Wert<long>("SELECT COUNT(*) FROM betreuer WHERE name = $name AND id <> $id", ("$name", name), ("$id", id)) > 0) {
+            return $"Den Betreuer „{name}“ gibt es schon.";
+        }
+        var geaendert = db.Ausfuehren("UPDATE betreuer SET name = $name, mail = $mail WHERE id = $id", ("$id", id), ("$name", name), ("$mail", mail.Length > 0 ? mail : null));
+        tx.Commit();
+        return geaendert == 1 ? null : "Diesen Betreuer gibt es nicht mehr.";
+    }
+
+    /// <summary>
+    /// Löscht den Zugang. Sitzungen und laufende Uhren des Betreuers verschwinden mit; seine Zeiten, Termine und Schritte
+    /// im Verlauf bleiben, stehen aber bei niemandem mehr.
+    /// </summary>
+    /// <returns>Falsch, wenn es ihn nicht gibt oder er der letzte ist: Ohne Betreuer käme niemand mehr in die Webübersicht.</returns>
+    public bool Loeschen(long id) {
+        using var db = datenbank.Oeffnen();
+        return db.Ausfuehren("DELETE FROM betreuer WHERE id = $id AND (SELECT COUNT(*) FROM betreuer) > 1", ("$id", id)) == 1;
+    }
+
     /// <param name="mail">Null oder leer nimmt die Adresse wieder heraus.</param>
     public bool MailSetzen(long id, string? mail) {
         using var db = datenbank.Oeffnen();
