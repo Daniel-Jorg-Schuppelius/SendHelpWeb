@@ -108,7 +108,8 @@ public sealed class AnbindungTests : Webtest {
 
         var eingabe = new AnbindungKundeEingabe("Muster GmbH", "wd-17", "Frau Neu", null, "info@example.org", "Weg 1\n14467 Potsdam", "P-0042");
         var danach = await plugin.PutAsJsonAsync($"{Weg}/kunden/1", eingabe).Lesen<AnbindungKunde>();
-        Assert.Equal(new AnbindungKunde(1, "Muster GmbH", "wd-17", "Frau Neu", null, "info@example.org", "Weg 1\n14467 Potsdam", "P-0042"), danach);
+        Assert.Equal(new AnbindungKunde(1, "Muster GmbH", "wd-17", "Frau Neu", null, "info@example.org", "Weg 1\n14467 Potsdam", "P-0042"), danach with { Personen = [] });
+        Assert.Same(danach.Personen, danach.Personen);
         Assert.Equal("Schlüssel liegt beim Nachbarn", Dienst<Kunden>().Lesen(1)!.Notiz); // Die Notiz gehört SendHelp.
 
         var neu = await plugin.PostAsJsonAsync($"{Weg}/kunden", eingabe with { Name = "Zweiter", FremdId = "wd-18" });
@@ -127,6 +128,37 @@ public sealed class AnbindungTests : Webtest {
         await Angemeldet();
         Assert.Contains("führt ein angebundenes Programm (Kennung wd-17)", WebUtility.HtmlDecode(await _browser.GetStringAsync("/kunden/1?reiter=kontakte")), StringComparison.Ordinal);
         Assert.Equal(new AnbindungBetreuer(1, "Daniel", null), Assert.Single(await plugin.GetAsync($"{Weg}/betreuer").Lesen<List<AnbindungBetreuer>>()));
+    }
+
+    [Fact]
+    public async Task DieAnsprechpartnerKommenVomAnderenProgrammUndBehaltenIhreAufgabe() {
+        _dienst.Kundencodes.KundeAnlegen("Muster");
+        var kunden = Dienst<Kunden>();
+        Assert.Null(kunden.PersonSpeichern(1, null, "Herr Alt", "Buchhaltung", "0331 1", null));
+        Assert.Null(kunden.PersonSpeichern(1, null, "Frau Bleibt", "Technik", null, null));
+        using var plugin = Plugin();
+        var eingabe = new AnbindungKundeEingabe("Muster", "wd-17", null, null, null, null, null);
+
+        // Ohne die Liste bleiben die Ansprechpartner, wie sie sind.
+        var unberuehrt = await plugin.PutAsJsonAsync($"{Weg}/kunden/1", eingabe).Lesen<AnbindungKunde>();
+        Assert.Equal(["Frau Bleibt", "Herr Alt"], unberuehrt.Personen.Select(p => p.Name));
+
+        var ersetzt = await plugin.PutAsJsonAsync($"{Weg}/kunden/1", eingabe with {
+            Personen = [new("frau bleibt", null, " 0331 2 ", "technik@example.org"), new("Herr Neu", "Einkauf", null, null)],
+        }).Lesen<AnbindungKunde>();
+        Assert.Equal([new AnbindungPerson("frau bleibt", "Technik", "0331 2", "technik@example.org"), new AnbindungPerson("Herr Neu", "Einkauf", null, null)], ersetzt.Personen);
+        Assert.Equal(ersetzt.Personen, Assert.Single(await plugin.GetAsync($"{Weg}/kunden").Lesen<List<AnbindungKunde>>()).Personen);
+
+        // Eine fehlerhafte Liste ändert nichts, auch nicht die Stammdaten.
+        foreach (var falsch in new AnbindungPerson[] { new(" ", null, null, null), new("Herr X", null, null, "quatsch"), new("Herr X", new string('x', 101), null, null) }) {
+            Assert.Equal(HttpStatusCode.BadRequest, (await plugin.PutAsJsonAsync($"{Weg}/kunden/1", eingabe with { Name = "Anders", Personen = [falsch] })).StatusCode);
+        }
+        Assert.Equal(HttpStatusCode.BadRequest, (await plugin.PutAsJsonAsync($"{Weg}/kunden/1", eingabe with { Personen = [.. Enumerable.Range(0, 31).Select(i => new AnbindungPerson($"Person {i}", null, null, null))] })).StatusCode);
+        Assert.Equal(("Muster", 2), (kunden.Lesen(1)!.Name, kunden.Personen(1).Count));
+
+        Assert.Empty((await plugin.PutAsJsonAsync($"{Weg}/kunden/1", eingabe with { Personen = [] }).Lesen<AnbindungKunde>()).Personen);
+        var neu = await plugin.PostAsJsonAsync($"{Weg}/kunden", eingabe with { Name = "Zweiter", FremdId = "wd-18", Personen = [new("Frau Erste", null, null, null)] }).Lesen<AnbindungKunde>();
+        Assert.Equal("Frau Erste", Assert.Single(neu.Personen).Name);
     }
 
     [Fact]

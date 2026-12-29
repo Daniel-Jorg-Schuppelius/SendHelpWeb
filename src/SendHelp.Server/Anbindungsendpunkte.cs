@@ -23,14 +23,17 @@ public static class Anbindungsendpunkte {
 
         anbindung.MapGet("/betreuer", (Anmeldung anmeldung) => anmeldung.Liste().Select(b => new AnbindungBetreuer(b.Id, b.Name, b.Mail)));
 
-        anbindung.MapGet("/kunden", (Kunden kunden) => kunden.Liste().Select(Kunde));
+        anbindung.MapGet("/kunden", (Kunden kunden) => {
+            var personen = kunden.AllePersonen();
+            return kunden.Liste().Select(k => Kunde(k, personen[k.Id]));
+        });
         anbindung.MapPost("/kunden", (AnbindungKundeEingabe k, Kunden kunden) => {
-            var id = kunden.VonAussenAnlegen(Daten(k), k.FremdId, k.Projekt);
-            return Results.Created($"/api/v1/anbindung/kunden/{id}", Kunde(kunden.Lesen(id)!));
+            var id = kunden.VonAussenAnlegen(Daten(k), k.FremdId, k.Projekt, Personen(k));
+            return Results.Created($"/api/v1/anbindung/kunden/{id}", Kunde(kunden.Lesen(id)!, kunden.Personen(id)));
         });
         anbindung.MapPut("/kunden/{id:long}", (long id, AnbindungKundeEingabe k, Kunden kunden) => {
-            kunden.VonAussenSpeichern(id, Daten(k), k.FremdId, k.Projekt);
-            return Kunde(kunden.Lesen(id)!);
+            kunden.VonAussenSpeichern(id, Daten(k), k.FremdId, k.Projekt, Personen(k));
+            return Kunde(kunden.Lesen(id)!, kunden.Personen(id));
         });
 
         anbindung.MapGet("/zeiten", (long? seit, Zeiten zeiten) => zeiten.Seit(Math.Max(0, seit ?? 0)));
@@ -61,5 +64,12 @@ public static class Anbindungsendpunkte {
 
     private static Stammdaten Daten(AnbindungKundeEingabe k) => new(k.Name, k.Ansprechpartner, k.Telefon, k.Mail, k.Anschrift, null);
 
-    private static AnbindungKunde Kunde(Kunde k) => new(k.Id, k.Name, k.FremdId, k.Ansprechpartner, k.Telefon, k.Mail, k.Anschrift, k.Projekt);
+    private static AnbindungKunde Kunde(Kunde k, IEnumerable<Kontaktperson> personen) =>
+        new(k.Id, k.Name, k.FremdId, k.Ansprechpartner, k.Telefon, k.Mail, k.Anschrift, k.Projekt) {
+            Personen = [.. personen.Select(p => new AnbindungPerson(p.Name, p.Aufgabe, p.Telefon, p.Mail))],
+        };
+
+    /// <summary>Null, wenn die Eingabe die Ansprechpartner nicht nennt: Dann bleiben sie, wie sie sind.</summary>
+    private static List<Kontaktperson>? Personen(AnbindungKundeEingabe k) =>
+        k.Personen?.Select(p => new Kontaktperson(0, p?.Name ?? "", p?.Aufgabe, p?.Telefon, p?.Mail)).ToList();
 }

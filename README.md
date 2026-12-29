@@ -156,7 +156,7 @@ sperren und löschen lässt. Er gilt nur unter `/api/v1/anbindung` und kommt wie
 | Aufruf | Zweck |
 |---|---|
 | `GET /betreuer` | Nummer, Name und E-Mail-Adresse jedes Betreuers, zum Zuordnen der Benutzer |
-| `GET /kunden` | Alle Kunden mit Stammdaten, `fremdId` und `projekt` |
+| `GET /kunden` | Alle Kunden mit Stammdaten, `fremdId`, `projekt` und weiteren Ansprechpartnern (`personen`) |
 | `POST /kunden` | Kunden anlegen, den es im anderen Programm schon gibt. Einen Kundencode bekommt er in der Webübersicht |
 | `PUT /kunden/{id}` | Stammdaten, `fremdId` und `projekt` setzen. Was fehlt, wird geleert; nur die Notiz bleibt |
 | `GET /zeiten?seit={stand}` | Alle Zeiten, die sich seit dem Stand geändert haben, höchstens 500 je Antwort |
@@ -192,7 +192,9 @@ gelten beim Betreuer. Dringlichkeit und Status stehen wie in der übrigen Schnit
   mit `"geloescht": true` und sonst leer. „Übernommen“ sperrt nichts, anders als „abgerechnet“. Zeiten, die mit ihrem Kunden oder
   nach drei Jahren verschwinden, kommen nicht als gelöscht: Was abgerechnet ist, soll im anderen Programm bleiben.
 - **Kunden:** Ist `fremdId` gesetzt, führt das andere Programm die Stammdaten. Die Kundenakte zeigt das an. Änderungen dort
-  überschreibt der nächste Abgleich.
+  überschreibt der nächste Abgleich. Nennt eine Eingabe `personen`, ersetzt die Liste die weiteren Ansprechpartner; ohne sie bleiben
+  sie, wie sie sind. Die Aufgabe eines Ansprechpartners pflegt man in SendHelp: Fehlt sie in der Eingabe, bleibt die bisherige
+  desselben Namens.
 - **Meldungen:** Text, Notiz, Diagnose, Gespräch und Bild gibt es über diese Schnittstelle nicht, denn außerhalb gelten die
   Löschfristen nicht. Gelöschte Meldungen kommen 30 Tage lang als gelöscht. In `adresse` steht die Einstellung `Adresse` davor.
 - **Termine:** Jeder Termin gehört dem Programm, in dem er angelegt wurde, und lässt sich nur dort ändern. So gibt es nie zwei
