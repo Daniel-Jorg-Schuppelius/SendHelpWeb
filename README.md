@@ -49,9 +49,9 @@ npm --prefix stil run bauen
 ## Release
 
 Ein Tag wie `v0.16.0` testet und baut auf GitHub und legt einen Entwurf für das Release an, mit
-`sendhelp-server-<Version>-linux-x64.tar.gz`. Das Tag bestimmt die Version. Schlägt ein Test fehl, entsteht kein Entwurf.
-Unter Actions lässt sich der Ablauf auch von Hand starten, dann entsteht kein Release. Auf dem eigenen PC baut es `./bauen.ps1` nach `ausgabe`,
-mit `-Windows` das Paket `sendhelp-server-<Version>-win-x64.zip` für IIS.
+`sendhelp-server-<Version>-linux-x64.tar.gz` und `sendhelp-server-<Version>-win-x64.zip` für IIS. Das Tag bestimmt die Version. Schlägt ein Test fehl, entsteht kein Entwurf.
+Unter Actions lässt sich der Ablauf auch von Hand starten, dann entsteht kein Release. Auf dem eigenen PC baut `./bauen.ps1` das Paket für Linux nach `ausgabe`,
+mit `-Windows` das für IIS.
 
 Die Versionen von SendHelp, SendHelpWeb und GetHelp zählen unabhängig voneinander.
 
@@ -274,7 +274,7 @@ Der Dienst läuft auch unter Windows, mit zwei Einschränkungen: Er ruft dort ni
 Linux sind (die E-Mail alarmiert), und der verschlüsselte Bereich samt Sicherung aus `betrieb` gibt es nur für Linux.
 
 1. IIS mit der Funktion „Anwendungsinitialisierung“ und das ASP.NET Core Hosting Bundle für .NET 10 installieren.
-2. `sendhelp-server-<Version>-win-x64.zip` auspacken, etwa nach `C:\SendHelp`.
+2. `sendhelp-server-<Version>-win-x64.zip` aus dem [Release](https://github.com/Daniel-Jorg-Schuppelius/SendHelpWeb/releases) auspacken, etwa nach `C:\SendHelp`.
 3. Als Administrator: `C:\SendHelp\betrieb\iis-einrichten.ps1 -Programm C:\SendHelp\programm -Rechnername hilfe.example.org -Fingerabdruck <Zertifikat>`
 4. Den ersten Betreuer anlegen: `C:\SendHelp\programm\sendhelp-server.exe betreuer-anlegen "Daniel"`
 

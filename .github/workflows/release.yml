@@ -1,5 +1,6 @@
 # Baut und testet den Dienst, sobald ein Versions-Tag gepusht oder auf GitHub mit einem Release angelegt wird, und bereitet
-# das Release mit dem Paket für den Linux-Server als Entwurf vor. Das Tag bestimmt die Version: v1.0.0 ergibt 1.0.0.
+# das Release mit den Paketen für den Linux-Server und für Windows mit IIS als Entwurf vor. Das Tag bestimmt die Version:
+# v1.0.0 ergibt 1.0.0.
 # Schlägt ein Schritt fehl, entsteht kein Entwurf.
 #
 # Der manuelle Start ist ein Probelauf: Er baut dasselbe, legt die Dateien aber nur als Build-Artefakt ab.
@@ -53,7 +54,9 @@ jobs:
       - name: Bauen und paketieren
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: ./bauen.ps1 -Version $env:VERSION
+        run: |
+          ./bauen.ps1 -Version $env:VERSION
+          ./bauen.ps1 -Version $env:VERSION -Windows
 
       - name: Release vorbereiten
         if: github.event_name == 'push'
@@ -65,13 +68,13 @@ jobs:
         run: |
           # gh meldet ein fehlendes Release über den Exitcode; das darf hier nicht abbrechen.
           $PSNativeCommandUseErrorActionPreference = $false
-          $paket = "ausgabe/sendhelp-server-$env:VERSION-linux-x64.tar.gz"
+          $pakete = "ausgabe/sendhelp-server-$env:VERSION-linux-x64.tar.gz", "ausgabe/sendhelp-server-$env:VERSION-win-x64.zip"
           gh release view $env:RELEASE_TAG *> $null
           if ($LASTEXITCODE -eq 0) {
               # Ein auf GitHub zusammen mit dem Tag angelegtes Release behält seinen Text.
-              gh release upload $env:RELEASE_TAG $paket --clobber
+              gh release upload $env:RELEASE_TAG @pakete --clobber
           } else {
-              gh release create $env:RELEASE_TAG $paket --draft --verify-tag --generate-notes --title "SendHelpWeb $env:VERSION"
+              gh release create $env:RELEASE_TAG @pakete --draft --verify-tag --generate-notes --title "SendHelpWeb $env:VERSION"
           }
           exit $LASTEXITCODE
 
@@ -82,4 +85,5 @@ jobs:
           name: SendHelpWeb-${{ steps.version.outputs.version }}
           path: |
             ausgabe/sendhelp-server-${{ steps.version.outputs.version }}-linux-x64.tar.gz
+            ausgabe/sendhelp-server-${{ steps.version.outputs.version }}-win-x64.zip
           if-no-files-found: error
