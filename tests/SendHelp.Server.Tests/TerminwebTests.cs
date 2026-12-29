@@ -145,7 +145,7 @@ public sealed class TerminwebTests : Webtest {
         await Angemeldet();
         await Anlegen("2027-01-13T14:30", ("meldung", id.ToString()));
         Assert.Contains("max=\"1440\" value=\"60\"", await Text("/termin/1"), StringComparison.Ordinal);
-        Dienst<Uhren>().Starten(id);
+        Dienst<Uhren>().Starten(id, 1);
         Assert.Contains("schon Zeit erfasst", await Text("/termin/1"), StringComparison.Ordinal);
     }
 

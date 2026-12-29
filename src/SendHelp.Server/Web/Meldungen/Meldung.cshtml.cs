@@ -24,9 +24,10 @@ public sealed class MeldungModel(Meldungen meldungen, Zeiten zeiten, Uhren uhren
         if (fehler is not null) {
             return Zeigen(id, x => x with { Fehler = fehler, Notiz = notiz, Minuten = dauer, Schlusshinweis = hinweis, BeimAbschluss = true });
         }
+        var ich = User.Betreuer();
         if (erledigt) {
             try {
-                meldungen.StatusSetzen(id, MeldungsStatus.Erledigt, null, hinweis, Weg.Pc);
+                meldungen.StatusSetzen(id, MeldungsStatus.Erledigt, null, hinweis, Weg.Pc, ich);
             } catch (ApiFehler) {
                 return NotFound(); // Gerade gelöscht.
             }
@@ -35,12 +36,14 @@ public sealed class MeldungModel(Meldungen meldungen, Zeiten zeiten, Uhren uhren
         if (!erledigt && dauer is not null && minuten == ausUhr) {
             // Nur die Notiz gespeichert, die Arbeit geht weiter: Die Uhr behält ihre Zeit.
         } else if (dauer is { } m) {
-            zeiten.Eintragen(e.KundeId, id, ansicht.Heute, m, null, uhren.Beginn(id));
-            uhren.Verwerfen(id);
-        } else if (erledigt && string.IsNullOrEmpty(ausUhr)) {
-            uhren.Abrechnen(id, e.KundeId); // Die Uhr lief erst nach dem Laden der Seite los.
-        } else if (erledigt) {
-            uhren.Verwerfen(id); // Das Feld war gefüllt und wurde absichtlich geleert.
+            zeiten.Eintragen(e.KundeId, id, ansicht.Heute, m, null, uhren.Beginn(id, ich), ich);
+            uhren.Verwerfen(id, ich);
+        } else if (erledigt && !string.IsNullOrEmpty(ausUhr)) {
+            uhren.Verwerfen(id, ich); // Das Feld war gefüllt und wurde absichtlich geleert.
+        }
+        if (erledigt) {
+            // Die eigene Uhr, falls sie erst nach dem Laden der Seite loslief, und die der anderen Betreuer an dieser Meldung.
+            uhren.Abrechnen(id, e.KundeId);
         }
         return erledigt && e.Meldung.Status != MeldungsStatus.Erledigt
             ? RedirectToPage("/Meldungen/Index") // Weiter mit dem, was als Nächstes dran ist.
@@ -51,7 +54,7 @@ public sealed class MeldungModel(Meldungen meldungen, Zeiten zeiten, Uhren uhren
         var fehler = string.IsNullOrWhiteSpace(text) ? "Bitte eine Nachricht schreiben." : text.Length > Grenzen.Nachricht ? "Die Nachricht ist zu lang." : null;
         try {
             if (fehler is null) {
-                meldungen.Nachfragen(id, kennung == Guid.Empty ? Guid.NewGuid() : kennung, text!);
+                meldungen.Nachfragen(id, kennung == Guid.Empty ? Guid.NewGuid() : kennung, text!, User.Betreuer());
                 return RedirectToPage("/Meldungen/Meldung", null, new { id });
             }
         } catch (ApiFehler e) when (e.Status != StatusCodes.Status404NotFound) {
@@ -64,9 +67,9 @@ public sealed class MeldungModel(Meldungen meldungen, Zeiten zeiten, Uhren uhren
 
     public IActionResult OnPostUhr(Guid id, bool starten) {
         if (starten) {
-            uhren.Starten(id);
+            uhren.Starten(id, User.Betreuer());
         } else {
-            uhren.Anhalten(id);
+            uhren.Anhalten(id, User.Betreuer());
         }
         return RedirectToPage("/Meldungen/Meldung", null, new { id });
     }
@@ -78,7 +81,7 @@ public sealed class MeldungModel(Meldungen meldungen, Zeiten zeiten, Uhren uhren
         if (ansicht.ZeitPruefen(tag, minuten, wofuer, beginn: beginn) is { } fehler) {
             return Zeigen(id, x => x with { Fehler = fehler });
         }
-        zeiten.Eintragen(e.KundeId, id, Zeiten.TagLesen(tag)!.Value, minuten!.Value, wofuer, Zeiten.UhrLesen(beginn));
+        zeiten.Eintragen(e.KundeId, id, Zeiten.TagLesen(tag)!.Value, minuten!.Value, wofuer, Zeiten.UhrLesen(beginn), User.Betreuer());
         return RedirectToPage("/Meldungen/Meldung", null, new { id }, "zeit");
     }
 
@@ -95,7 +98,7 @@ public sealed class MeldungModel(Meldungen meldungen, Zeiten zeiten, Uhren uhren
         try {
             var aenderung = new StatusAenderung(status, status == MeldungsStatus.Rueckruf ? schnell ?? ansicht.AusEingabe(rueckrufUm) : null, hinweis);
             Endpunkte.Pruefen(aenderung, ansicht.Jetzt);
-            meldungen.StatusSetzen(id, aenderung.Status!.Value, aenderung.RueckrufUm?.UtcDateTime, hinweis, Weg.Pc);
+            meldungen.StatusSetzen(id, aenderung.Status!.Value, aenderung.RueckrufUm?.UtcDateTime, hinweis, Weg.Pc, User.Betreuer());
             if (status == MeldungsStatus.Erledigt && meldungen.Einzelheiten(id) is { } fertig) {
                 uhren.Abrechnen(id, fertig.KundeId);
             }
@@ -110,7 +113,7 @@ public sealed class MeldungModel(Meldungen meldungen, Zeiten zeiten, Uhren uhren
     }
 
     private IActionResult Zeigen(Guid id, Func<Einzelansicht, Einzelansicht> eingaben, string? liste = null, string? reiter = null) {
-        if (leitstand.Bauen(id, liste, reiter) is not { Einzeln: { } einzeln } gefunden) {
+        if (leitstand.Bauen(User.Betreuer(), id, liste, reiter) is not { Einzeln: { } einzeln } gefunden) {
             return NotFound();
         }
         Stand = gefunden with { Einzeln = eingaben(einzeln) };

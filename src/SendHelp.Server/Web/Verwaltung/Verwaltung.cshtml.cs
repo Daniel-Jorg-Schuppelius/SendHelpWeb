@@ -6,8 +6,9 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 namespace SendHelp.Server.Web;
 
 public sealed class VerwaltungModel(
-    Empfaengerzugaenge empfaenger, Betrieb betrieb, Alarmspeicher speicher, Bestaetigung bestaetigung, ITelefon telefon, IMailversand mail) : PageModel {
+    Empfaengerzugaenge empfaenger, Anmeldung anmeldung, Betrieb betrieb, Alarmspeicher speicher, Bestaetigung bestaetigung, ITelefon telefon, IMailversand mail) : PageModel {
     public IReadOnlyList<EmpfaengerZeile> Empfaenger { get; private set; } = [];
+    public IReadOnlyList<Betreuerkonto> Betreuer { get; private set; } = [];
     public IReadOnlyList<Betriebspunkt> Punkte { get; private set; } = [];
     public bool AnrufMoeglich => telefon.Eingerichtet;
     public bool MailMoeglich => mail.Eingerichtet;
@@ -20,6 +21,7 @@ public sealed class VerwaltungModel(
     public void OnGet(string? getestet) {
         Getestet = getestet;
         Empfaenger = empfaenger.Liste();
+        Betreuer = anmeldung.Liste();
         Punkte = betrieb.Pruefen();
     }
 
@@ -31,7 +33,7 @@ public sealed class VerwaltungModel(
         } else if (empfaenger.Liste().Exists(e => e.Name == name)) {
             Fehler = $"Den Empfänger „{name}“ gibt es schon.";
         } else if ((Fehler = bestaetigung.Fehler(HttpContext, code)) is null) {
-            Neu = new Einmalig($"Schlüssel für {name}", empfaenger.Anlegen(name), "Er wird nur jetzt angezeigt. Trag ihn im Empfänger-Programm ein.");
+            Neu = new Einmalig($"Schlüssel für {name}", empfaenger.Anlegen(name, User.Betreuer()), "Er wird nur jetzt angezeigt. Trag ihn im Empfänger-Programm ein.");
         }
         OnGet(null);
         return Page();
@@ -39,6 +41,23 @@ public sealed class VerwaltungModel(
 
     public IActionResult OnPostSperren(string? name, bool sperren) {
         empfaenger.Sperren(name ?? "", sperren);
+        return RedirectToPage();
+    }
+
+    /// <summary>Für wen zählt, was an diesem Empfänger erledigt wird.</summary>
+    public IActionResult OnPostZuordnen(long id, long? betreuer) {
+        empfaenger.Zuordnen(id, betreuer);
+        return RedirectToPage();
+    }
+
+    public IActionResult OnPostMail(long id, string? mail) {
+        mail = mail?.Trim() ?? "";
+        if (mail.Length > 0 && !Mailadresse.Gueltig(mail)) {
+            Fehler = "Die E-Mail-Adresse stimmt nicht.";
+            OnGet(null);
+            return Page();
+        }
+        anmeldung.MailSetzen(id, mail);
         return RedirectToPage();
     }
 

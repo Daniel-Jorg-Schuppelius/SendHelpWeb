@@ -36,7 +36,7 @@
             @foreach (var e in Model.Empfaenger) {
                 <li class="@(e.Gesperrt ? "gesperrt" : null)">
                     <div><b>@e.Name</b> <span class="marke @(Model.Verbunden(e) ? "gut" : null)">@(e.Gesperrt ? "Gesperrt" : Model.Verbunden(e) ? "Verbunden" : "Nicht verbunden")</span>
-                        <small>@(e.ZuletztUm is { } um ? $"Zuletzt gemeldet {Ansicht.Zeit(um)}" : "Noch nie gemeldet")</small></div>
+                        <small>@(e.ZuletztUm is { } um ? $"Zuletzt gemeldet {Ansicht.Zeit(um)}" : "Noch nie gemeldet")@(e.Betreuer is { } wer ? $", zählt für {wer}" : ", noch niemandem zugeordnet")</small></div>
                     <div class="knoepfe">
                         <form method="post" asp-page-handler="Sperren">
                             <input type="hidden" name="name" value="@e.Name">
@@ -44,6 +44,20 @@
                         </form>
                         <a class="knopf gefahr" href="/loeschen/empfaenger/@e.Id">Löschen</a>
                     </div>
+                    @if (Model.Betreuer.Count > 1 || e.BetreuerId is null) {
+                        <form method="post" asp-page-handler="Zuordnen" class="reihe">
+                            <input type="hidden" name="id" value="@e.Id">
+                            <label>Zählt für
+                                <select name="betreuer">
+                                    <option value="">Niemanden</option>
+                                    @foreach (var b in Model.Betreuer) {
+                                        <option value="@b.Id" selected="@(b.Id == e.BetreuerId)">@b.Name</option>
+                                    }
+                                </select>
+                            </label>
+                            <button>Zuordnen</button>
+                        </form>
+                    }
                 </li>
             }
         </ul>
@@ -54,6 +68,21 @@
             <button>Einrichten</button>
         </form>
         <p class="leise">Ein Empfänger kann dauerhaft alle Meldungen lesen. Deshalb fragt die Seite nach dem Einmalcode aus deiner Authenticator-App.</p>
+    </section>
+    <section class="karte">
+        <h2>Betreuer</h2>
+        <ul class="zeilen">
+            @foreach (var b in Model.Betreuer) {
+                <li>
+                    <form method="post" asp-page-handler="Mail" class="reihe">
+                        <input type="hidden" name="id" value="@b.Id">
+                        <label class="breit">@b.Name, E-Mail-Adresse in workDiary <input type="email" name="mail" value="@b.Mail" maxlength="@Grenzen.Mail"></label>
+                        <button>Speichern</button>
+                    </form>
+                </li>
+            }
+        </ul>
+        <p class="leise">Zeiten, Uhr und Verlauf gehören dem Betreuer, der angemeldet ist. Unter der E-Mail-Adresse landen seine Zeiten in workDiary. Weitere Betreuer legt auf dem Server <kbd>verwalten betreuer-anlegen</kbd> an.</p>
     </section>
     <section class="karte">
         <h2>Einstellungen und Protokoll</h2>

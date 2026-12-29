@@ -192,13 +192,13 @@ public sealed class EinstellungsseitenTests : Webtest {
     public async Task UhrUndTerminBringenIhreUhrzeitMit() {
         var (_, id) = await Meldung();
         await Angemeldet();
-        Dienst<Uhren>().Starten(id);
+        Dienst<Uhren>().Starten(id, 1);
         _dienst.Uhr.Jetzt += TimeSpan.FromMinutes(20);
         Dienst<Uhren>().Abrechnen(id, 1);
-        Dienst<Uhren>().Starten(id);
+        Dienst<Uhren>().Starten(id, 1);
         _dienst.Uhr.Jetzt += TimeSpan.FromMinutes(5);
-        Dienst<Uhren>().Anhalten(id);
-        Dienst<Uhren>().Starten(id);
+        Dienst<Uhren>().Anhalten(id, 1);
+        Dienst<Uhren>().Starten(id, 1);
         _dienst.Uhr.Jetzt += TimeSpan.FromMinutes(5);
         Dienst<Uhren>().Abrechnen(id, 1); // Mit Pause gibt es keine ehrliche Uhrzeit.
         Dienst<Termine>().Speichern(null, 1, null, new DateTime(2027, 1, 11, 9, 10, 0, DateTimeKind.Utc), 60, Terminart.VorOrt, null, null);

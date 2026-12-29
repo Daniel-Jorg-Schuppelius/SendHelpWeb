@@ -64,7 +64,7 @@
                         <tr>
                             <td>@if (z.AbgerechnetUm is null) {<input type="checkbox" name="id" value="@z.Id" aria-label="@tag, @Zeiten.Dauer(z.Minuten) auswählen">}</td>
                             <td>@tag@if (z.Beginn is { } ab) {<small>@Zeiten.Uhrtext(ab) bis @Zeiten.Uhrtext(ab.AddMinutes(z.Minuten))</small>}</td>
-                            <td>@(z.Wofuer ?? "–") @if (z.MeldungId is { } id) {<a class="nebenbei" asp-page="/Meldungen/Meldung" asp-route-id="@id">Meldung</a>}</td>
+                            <td>@(z.Wofuer ?? "–")@(z.Betreuer is { } wer && wer != User.Identity!.Name ? $" ({wer})" : "") @if (z.MeldungId is { } id) {<a class="nebenbei" asp-page="/Meldungen/Meldung" asp-route-id="@id">Meldung</a>}</td>
                             <td class="zahl">@Zeiten.Dauer(z.Minuten)</td>
                             <td>@if (z.AbgerechnetUm is { } um) {<span class="marke gut" title="@Ansicht.Zeit(um)">Abgerechnet</span>} else {<span class="leise">Offen</span>}</td>
                             <td class="zahl"><a href="/zeit/@(z.Id)?zurueck=@Uri.EscapeDataString(hier)" aria-label="Eintrag vom @tag @(z.AbgerechnetUm is null ? "ändern" : "ansehen")">@(z.AbgerechnetUm is null ? "Ändern" : "Ansehen")</a></td>

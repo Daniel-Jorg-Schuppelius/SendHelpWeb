@@ -93,7 +93,7 @@
                 }
                 <ul class="zeilen">
                     @foreach (var z in zeiten.OrderByDescending(z => z.Tag)) {
-                        <li><div>@(z.Wofuer ?? "Ohne Angabe")<small>@Ansicht.Datum(z.Tag)@if (z.MeldungId is { } meldung) {<text>, </text><a href="/meldung/@meldung">zur Meldung</a>}</small></div>
+                        <li><div>@(z.Wofuer ?? "Ohne Angabe")<small>@Ansicht.Datum(z.Tag)@(z.Betreuer is { } wer && wer != User.Identity!.Name ? $", {wer}" : "")@if (z.MeldungId is { } meldung) {<text>, </text><a href="/meldung/@meldung">zur Meldung</a>}</small></div>
                             @if (z.AbgerechnetUm is not null) {<span class="marke gut">Abgerechnet</span>}
                             <a class="ziffern" href="/zeit/@(z.Id)?zurueck=@Uri.EscapeDataString(Model.Kopf.Adresse("zeiten"))">@Zeiten.Dauer(z.Minuten)</a></li>
                     }

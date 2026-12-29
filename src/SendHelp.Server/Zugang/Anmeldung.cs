@@ -2,6 +2,9 @@ namespace SendHelp.Server;
 
 public sealed record BetreuerZugang(string Kennwort, string Geheimnis);
 
+/// <param name="Mail">Unter dieser Adresse führt workDiary den Betreuer.</param>
+public sealed record Betreuerkonto(long Id, string Name, string? Mail);
+
 /// <summary>
 /// Anmeldung an der Webübersicht: vom Dienst erzeugtes Kennwort und Einmalcode. Sitzungen stehen in der
 /// Datenbank, damit sie sich beenden lassen und einen Neustart überstehen.
@@ -73,14 +76,32 @@ public sealed class Anmeldung(Datenbank datenbank, TimeProvider uhr) {
         return true;
     }
 
-    /// <returns>Name des Betreuers, wenn die Sitzung noch gilt.</returns>
-    public string? BetreuerZu(string sitzung) {
+    /// <returns>Der Betreuer, wenn die Sitzung noch gilt.</returns>
+    public Betreuerkonto? BetreuerZu(string sitzung) {
         using var db = datenbank.Oeffnen();
-        return db.Wert<string>("""
-            SELECT b.name FROM sitzungen s JOIN betreuer b ON b.id = s.betreuer_id
+        return db.Zeilen("""
+            SELECT b.id, b.name, b.mail FROM sitzungen s JOIN betreuer b ON b.id = s.betreuer_id
             WHERE s.schluessel_hash = $hash AND s.gueltig_bis > $jetzt
-            """, ("$hash", Schluessel.Hash(sitzung)), ("$jetzt", Jetzt.Millisekunden()));
+            """, KontoLesen, ("$hash", Schluessel.Hash(sitzung)), ("$jetzt", Jetzt.Millisekunden())).FirstOrDefault();
     }
+
+    public List<Betreuerkonto> Liste() {
+        using var db = datenbank.Oeffnen();
+        return db.Zeilen("SELECT id, name, mail FROM betreuer ORDER BY name COLLATE NOCASE", KontoLesen);
+    }
+
+    public Betreuerkonto? Lesen(long id) {
+        using var db = datenbank.Oeffnen();
+        return db.Zeilen("SELECT id, name, mail FROM betreuer WHERE id = $id", KontoLesen, ("$id", id)).FirstOrDefault();
+    }
+
+    /// <param name="mail">Null oder leer nimmt die Adresse wieder heraus.</param>
+    public bool MailSetzen(long id, string? mail) {
+        using var db = datenbank.Oeffnen();
+        return db.Ausfuehren("UPDATE betreuer SET mail = $mail WHERE id = $id", ("$id", id), ("$mail", string.IsNullOrWhiteSpace(mail) ? null : mail.Trim())) == 1;
+    }
+
+    private static Betreuerkonto KontoLesen(Microsoft.Data.Sqlite.SqliteDataReader z) => new(z.GetInt64(0), z.GetString(1), z.TextOderNull("mail"));
 
     public void Abmelden(string sitzung) {
         using var db = datenbank.Oeffnen();

@@ -80,7 +80,7 @@ public sealed class TerminModel(Termine termine, Serien serien, Meldungen meldun
             serien.Beginnen(nummer, takt!.Value, verschieben, ende);
         }
         if (mitteilen && Formular.Mitteilbar) {
-            meldungen.TerminMitteilen(e!.Meldung.Id, ansicht.Terminhinweis(um.Value, Formular.Art));
+            meldungen.TerminMitteilen(e!.Meldung.Id, ansicht.Terminhinweis(um.Value, Formular.Art), User.Betreuer());
             termine.MitgeteiltSetzen(nummer);
         }
         return id is null && e is not null ? RedirectToPage("/Meldungen/Meldung", new { id = e.Meldung.Id }) : Woche(um.Value);
@@ -119,7 +119,7 @@ public sealed class TerminModel(Termine termine, Serien serien, Meldungen meldun
                 var tag = ansicht.Tag(t.Beginn);
                 // Vorzeitig Abgehaktes fand nicht zur geplanten Zeit statt.
                 var frueher = t.Beginn > ansicht.Jetzt.UtcDateTime;
-                zeiten.Eintragen(t.KundeId, t.MeldungId, tag > ansicht.Heute ? ansicht.Heute : tag, d, t.Titel, frueher ? null : ansicht.Uhrzeit(t.Beginn));
+                zeiten.Eintragen(t.KundeId, t.MeldungId, tag > ansicht.Heute ? ansicht.Heute : tag, d, t.Titel, frueher ? null : ansicht.Uhrzeit(t.Beginn), User.Betreuer());
             }
         }
         return t.MeldungId is { } m ? RedirectToPage("/Meldungen/Meldung", new { id = m }) : Woche(t.Beginn);
@@ -135,7 +135,7 @@ public sealed class TerminModel(Termine termine, Serien serien, Meldungen meldun
         }
         termine.Loeschen(id);
         if (t is { Mitgeteilt: true, Mitteilbar: true, Erledigt: false, MeldungId: { } m }) {
-            meldungen.TerminMitteilen(m, $"Der Termin am {ansicht.Terminlang(t.Beginn)} fällt aus.");
+            meldungen.TerminMitteilen(m, $"Der Termin am {ansicht.Terminlang(t.Beginn)} fällt aus.", User.Betreuer());
         }
         return Woche(t.Beginn);
     }
@@ -155,7 +155,7 @@ public sealed class TerminModel(Termine termine, Serien serien, Meldungen meldun
             Minuten = t.Minuten, Art = t.Art, Titel = t.Titel, Notiz = t.Notiz, Mitteilen = t is { Mitteilbar: true, Mitgeteilt: true },
             Takt = Serie?.Takt, Bis = Serie?.Bis is { } bis ? Zeiten.Tagestext(bis) : null, Verschieben = Serie?.Verschieben ?? true, InReihe = Serie is not null,
         };
-        Minutenvorschlag = t.MeldungId is { } m && (zeiten.ZurMeldung(m).Count > 0 || uhren.Stand(m) is not null) ? null : t.Minuten;
+        Minutenvorschlag = t.MeldungId is { } m && (zeiten.ZurMeldung(m).Count > 0 || uhren.ZurMeldung(m).Count > 0) ? null : t.Minuten;
         return true;
     }
 

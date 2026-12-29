@@ -11,7 +11,14 @@ namespace SendHelp.Server;
 /// <param name="Beginn">Uhrzeit beim Betreuer. Null, wenn nur die Dauer feststeht.</param>
 /// <param name="Kennung">Bleibt für immer dieselbe und wird nie noch einmal vergeben, anders als die Nummer.</param>
 public sealed record Zeiteintrag(
-    long Id, long KundeId, string Kunde, Guid? MeldungId, DateOnly Tag, int Minuten, string? Wofuer, DateTime? AbgerechnetUm, TimeOnly? Beginn, string Kennung);
+    long Id, long KundeId, string Kunde, Guid? MeldungId, DateOnly Tag, int Minuten, string? Wofuer, DateTime? AbgerechnetUm, TimeOnly? Beginn, string Kennung) {
+    /// <summary>Wer gearbeitet hat. Null bei Zeiten von früher, als es mehrere Betreuer gab und keiner eingetragen wurde.</summary>
+    public long? BetreuerId { get; init; }
+    public string? Betreuer { get; init; }
+
+    /// <summary>Seine Adresse in workDiary.</summary>
+    public string? BetreuerMail { get; init; }
+}
 
 /// <summary>Erfasste Arbeitszeit je Kunde, als Grundlage für die Rechnung.</summary>
 public sealed class Zeiten(Datenbank datenbank) {
@@ -20,14 +27,15 @@ public sealed class Zeiten(Datenbank datenbank) {
     private const string TagFormat = "yyyy-MM-dd";
     private const string UhrFormat = "HH:mm";
 
-    private const string Spalten = "SELECT z.*, k.name AS kunde FROM zeiten z JOIN kunden k ON k.id = z.kunde_id ";
+    private const string Spalten = "SELECT z.*, k.name AS kunde, b.name AS betreuer, b.mail AS betreuer_mail FROM zeiten z JOIN kunden k ON k.id = z.kunde_id LEFT JOIN betreuer b ON b.id = z.betreuer_id ";
 
-    public void Eintragen(long kunde, Guid? meldung, DateOnly tag, int minuten, string? wofuer, TimeOnly? beginn = null) {
+    /// <param name="betreuer">Wer gearbeitet hat.</param>
+    public void Eintragen(long kunde, Guid? meldung, DateOnly tag, int minuten, string? wofuer, TimeOnly? beginn = null, long? betreuer = null) {
         using var db = datenbank.Oeffnen();
         db.Ausfuehren("""
-            INSERT INTO zeiten (kunde_id, meldung_id, tag, minuten, wofuer, beginn, kennung)
-            VALUES ($kunde, $meldung, $tag, $minuten, $wofuer, $beginn, lower(hex(randomblob(8))))
-            """, ("$beginn", Uhrtext(beginn)),
+            INSERT INTO zeiten (kunde_id, meldung_id, tag, minuten, wofuer, beginn, kennung, betreuer_id)
+            VALUES ($kunde, $meldung, $tag, $minuten, $wofuer, $beginn, lower(hex(randomblob(8))), $wer)
+            """, ("$beginn", Uhrtext(beginn)), ("$wer", betreuer),
             ("$kunde", kunde), ("$meldung", meldung?.ToString()), ("$tag", Tagestext(tag)), ("$minuten", minuten),
             ("$wofuer", string.IsNullOrWhiteSpace(wofuer) ? null : wofuer.Trim()));
     }
@@ -103,11 +111,11 @@ public sealed class Zeiten(Datenbank datenbank) {
 
     /// <summary>Für Excel: mit BOM und Strichpunkt, sonst stimmen im deutschen Excel weder Umlaute noch Spalten.</summary>
     public static byte[] AlsCsv(IEnumerable<Zeiteintrag> zeiten) {
-        var text = new StringBuilder("Datum;Kunde;Minuten;Stunden;Wofür\r\n");
+        var text = new StringBuilder("Datum;Kunde;Minuten;Stunden;Wofür;Betreuer\r\n");
         foreach (var z in zeiten) {
             text.Append(z.Tag.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)).Append(';').Append(Feld(z.Kunde)).Append(';')
                 .Append(z.Minuten).Append(';').Append((z.Minuten / 60m).ToString("0.00", CultureInfo.InvariantCulture).Replace('.', ',')).Append(';')
-                .Append(Feld(z.Wofuer ?? "")).Append("\r\n");
+                .Append(Feld(z.Wofuer ?? "")).Append(';').Append(Feld(z.Betreuer ?? "")).Append("\r\n");
         }
         return [.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes(text.ToString())];
     }
@@ -131,5 +139,8 @@ public sealed class Zeiten(Datenbank datenbank) {
     private static Zeiteintrag Lesen(SqliteDataReader z) => new(
         z.GetInt64(0), z.GetInt64(1), z.Text("kunde"), z.TextOderNull("meldung_id") is { } id ? Guid.Parse(id) : null,
         TagLesen(z.Text("tag"))!.Value, z.GetInt32(4), z.TextOderNull("wofuer"), z.ZeitOderNull("abgerechnet_um"),
-        UhrLesen(z.TextOderNull("beginn")), z.Text("kennung"));
+        UhrLesen(z.TextOderNull("beginn")), z.Text("kennung")) {
+        BetreuerId = z.IsDBNull(z.GetOrdinal("betreuer_id")) ? null : z.GetInt64(z.GetOrdinal("betreuer_id")),
+        Betreuer = z.TextOderNull("betreuer"), BetreuerMail = z.TextOderNull("betreuer_mail"),
+    };
 }

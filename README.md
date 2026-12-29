@@ -99,7 +99,7 @@ sofort. Nach zehn Fehlversuchen ist die Adresse für 15 Minuten gesperrt.
 | Textbausteine | Antworten an Kunden und Lösungen für die Notiz, in der Meldung mit einem Klick einzufügen; zu erreichen über Verwaltung und Meldung |
 | Servicezeiten | Tage, Uhrzeiten, Feiertage nach Bundesland, Urlaub, Hinweis für Kunden; zu erreichen über Verwaltung |
 | Zugriffe | Adressen, die den Dienst aufgerufen haben, mit Zugang, falschen Anmeldungen und einzelnen Anfragen; zu erreichen über Verwaltung |
-| Verwaltung | Empfänger, Testanruf, Testmail, Stand der Sicherung |
+| Verwaltung | Empfänger, Betreuer, Testanruf, Testmail, Stand der Sicherung |
 
 - Löschen und das Einrichten eines Empfängers verlangen einen frischen Einmalcode. Der von der Anmeldung gilt nicht noch einmal.
 - Angaben zu Computern stammen aus der letzten Meldung mit Diagnose und verschwinden mit ihr.
@@ -126,13 +126,17 @@ sofort. Nach zehn Fehlversuchen ist die Adresse für 15 Minuten gesperrt.
 - Die Datei für workDiary passt zum Import „Projektzeiten“. Jede Zeit trägt eine feste Kennung, zweimal eingelesen entsteht nichts
   doppelt. Fehlt eine Uhrzeit, schlägt der Dienst den nächsten freien Platz ab Beginn der Servicezeit vor und trägt ihn beim
   Herunterladen ein. Als abgerechnet gelten die Zeiten erst nach „Als abgerechnet markieren“.
+  Jede Zeile trägt die E-Mail-Adresse ihres Betreuers aus der Verwaltung. Wo keiner steht oder seine Adresse fehlt, gilt die Adresse dessen, der die Datei holt.
 - Der Suchbegriff steht verschlüsselt in einem Cookie und nicht in der Adresse, damit er nicht im Protokoll des Webservers landet.
 - Den Stand der Sicherung liest der Dienst am Zeitstempel von `letzte-sicherung` neben der Datenbank ab. Das Skript
   `betrieb/sendhelp-tresor` setzt ihn nach jeder geprüften Sicherung.
 - Neue Meldungen erscheinen ohne Neuladen und mit Ton. Dafür liegt immer eine Anfrage an `/live` bis zu 25 Sekunden beim
   Dienst. Den Ton erlaubt der Browser erst nach dem ersten Klick auf der Seite.
-- Es läuft höchstens eine Uhr. „Anrufen“ und die Fernwartung in der Meldung starten sie, „Erledigt“ trägt ihre Minuten ein, auch
+- Bei jedem Betreuer läuft höchstens eine Uhr. „Anrufen“ und die Fernwartung in der Meldung starten sie, „Erledigt“ trägt ihre Minuten ein, auch
   vom Empfänger aus. „Nur speichern“ lässt sie weiterlaufen, außer die Minuten wurden von Hand geändert.
+- Zeiten, Uhr und Verlauf gehören dem Betreuer, der angemeldet ist. Arbeiten zwei an derselben Meldung, hat jeder seine Uhr, und
+  beim Erledigen bekommt jeder seine Zeit. Was an einem Empfänger geschieht, zählt für den Betreuer, dem er in der Verwaltung
+  zugeordnet ist. Wer es war, steht in Verlauf und Zeitlisten nur dabei, wenn es jemand anderes war. Am Telefon bestätigt niemand.
 - Selbst notierte Meldungen lösen keinen Anruf aus, der Kunde sieht sie nicht, und sie zählen nicht zur Reaktionszeit.
 - Unter „Einfügen“ über der Notiz stehen auch Notizen erledigter Meldungen mit ähnlichem Problem, von allen Kunden. Verglichen werden
   die Wörter des Meldungstextes. Sie verschwinden mit der jeweiligen Meldung.

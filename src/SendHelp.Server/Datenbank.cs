@@ -257,6 +257,28 @@ public sealed class Datenbank {
         CREATE INDEX meldungen_status_um ON meldungen(status_um);
         CREATE INDEX meldungen_diagnose ON meldungen(arbeitsplatz_id, eingegangen_um) WHERE diagnose IS NOT NULL;
         """,
+        // Mehrere Betreuer: Jede Zeit, jeder Schritt im Verlauf, jeder Empfänger und jede Uhr gehört jemandem. Bisher lief
+        // höchstens eine Uhr für alle, jetzt eine je Betreuer. Gibt es genau einen Betreuer, gehört ihm alles Bisherige.
+        """
+        ALTER TABLE betreuer ADD COLUMN mail TEXT;
+        ALTER TABLE zeiten ADD COLUMN betreuer_id INTEGER REFERENCES betreuer(id) ON DELETE SET NULL;
+        ALTER TABLE verlauf ADD COLUMN betreuer_id INTEGER REFERENCES betreuer(id) ON DELETE SET NULL;
+        ALTER TABLE empfaenger ADD COLUMN betreuer_id INTEGER REFERENCES betreuer(id) ON DELETE SET NULL;
+        CREATE TABLE uhren_neu (
+            meldung_id TEXT NOT NULL REFERENCES meldungen(id) ON DELETE CASCADE,
+            betreuer_id INTEGER NOT NULL REFERENCES betreuer(id) ON DELETE CASCADE,
+            seit INTEGER,
+            summe INTEGER NOT NULL,
+            PRIMARY KEY (meldung_id, betreuer_id)
+        );
+        INSERT INTO uhren_neu SELECT meldung_id, (SELECT MIN(id) FROM betreuer), seit, summe FROM uhren WHERE EXISTS (SELECT 1 FROM betreuer);
+        DROP TABLE uhren;
+        ALTER TABLE uhren_neu RENAME TO uhren;
+        UPDATE zeiten SET betreuer_id = (SELECT MIN(id) FROM betreuer) WHERE (SELECT COUNT(*) FROM betreuer) = 1;
+        UPDATE verlauf SET betreuer_id = (SELECT MIN(id) FROM betreuer) WHERE per = 'Pc' AND (SELECT COUNT(*) FROM betreuer) = 1;
+        UPDATE empfaenger SET betreuer_id = (SELECT MIN(id) FROM betreuer) WHERE (SELECT COUNT(*) FROM betreuer) = 1;
+        UPDATE betreuer SET mail = (SELECT wert FROM einstellungen WHERE name = 'workdiary_mail' AND wert <> '') WHERE (SELECT COUNT(*) FROM betreuer) = 1;
+        """,
     ];
 
     private readonly string _verbindung;
