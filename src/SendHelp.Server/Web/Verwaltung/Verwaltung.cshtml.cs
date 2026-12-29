@@ -71,17 +71,6 @@ public sealed class VerwaltungModel(
         return RedirectToPage();
     }
 
-    public IActionResult OnPostMail(long id, string? mail) {
-        mail = mail?.Trim() ?? "";
-        if (mail.Length > 0 && !Mailadresse.Gueltig(mail)) {
-            Fehler = "Die E-Mail-Adresse stimmt nicht.";
-            OnGet(null);
-            return Page();
-        }
-        anmeldung.MailSetzen(id, mail);
-        return RedirectToPage();
-    }
-
     public IActionResult OnPostTesten(string? art) {
         if (art is not ("anruf" or "mail")) {
             return BadRequest();

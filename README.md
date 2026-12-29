@@ -86,6 +86,9 @@ Authenticator-App. Beides ist zum Anmelden nötig. Das Geheimnis liegt lesbar in
 die Einmalcodes damit nachrechnet. Eine Sitzung endet nach 12 Stunden, `betreuer-zuruecksetzen` beendet alle
 sofort. Nach zehn Fehlversuchen ist die Adresse für 15 Minuten gesperrt.
 
+Den ersten Betreuer legt der Befehl an, alle weiteren die Seite „Betreuer“ in der Verwaltung. Sie zeigt Kennwort
+und Geheimnis ebenfalls nur einmal.
+
 | Bereich | Inhalt |
 |---|---|
 | Übersicht | Startseite: was gerade drängt, die nächsten Aufgaben mit passendem Knopf, der heutige Tag, auffällige Computer, Meldungen je Woche und Stand der Dienste |
@@ -102,9 +105,10 @@ sofort. Nach zehn Fehlversuchen ist die Adresse für 15 Minuten gesperrt.
 | Textbausteine | Antworten an Kunden und Lösungen für die Notiz, in der Meldung mit einem Klick einzufügen; zu erreichen über Verwaltung und Meldung |
 | Servicezeiten | Tage, Uhrzeiten, Feiertage nach Bundesland, Urlaub, Hinweis für Kunden; zu erreichen über Verwaltung |
 | Zugriffe | Adressen, die den Dienst aufgerufen haben, mit Zugang, falschen Anmeldungen und einzelnen Anfragen; zu erreichen über Verwaltung |
-| Verwaltung | Empfänger, Anbindungen, Betreuer, Testanruf, Testmail, Stand der Sicherung |
+| Betreuer | Zugänge anlegen, Name und E-Mail-Adresse ändern, Zugang zurücksetzen, löschen; zu erreichen über Verwaltung |
+| Verwaltung | Empfänger, Anbindungen, Testanruf, Testmail, Stand der Sicherung |
 
-- Löschen und das Einrichten eines Empfängers verlangen einen frischen Einmalcode. Der von der Anmeldung gilt nicht noch einmal.
+- Löschen, das Einrichten eines Empfängers sowie das Anlegen und Zurücksetzen eines Betreuers verlangen einen frischen Einmalcode. Der von der Anmeldung gilt nicht noch einmal.
 - Angaben zu Computern stammen aus der letzten Meldung mit Diagnose und verschwinden mit ihr.
 - Die Reaktionszeit ist der Median und zählt nur Meldungen, die in der Servicezeit eingingen.
 - Der Vormonat zählt im Vergleich nur bis zum selben Tag.
