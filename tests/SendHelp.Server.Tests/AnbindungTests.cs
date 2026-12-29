@@ -108,7 +108,8 @@ public sealed class AnbindungTests : Webtest {
 
         var eingabe = new AnbindungKundeEingabe("Muster GmbH", "wd-17", "Frau Neu", null, "info@example.org", "Weg 1\n14467 Potsdam", "P-0042");
         var danach = await plugin.PutAsJsonAsync($"{Weg}/kunden/1", eingabe).Lesen<AnbindungKunde>();
-        Assert.Equal(new AnbindungKunde(1, "Muster GmbH", "wd-17", "Frau Neu", null, "info@example.org", "Weg 1\n14467 Potsdam", "P-0042"), danach);
+        Assert.Equal(new AnbindungKunde(1, "Muster GmbH", "wd-17", "Frau Neu", null, "info@example.org", "Weg 1\n14467 Potsdam", "P-0042"), danach with { Personen = [] });
+        Assert.Same(danach.Personen, danach.Personen);
         Assert.Equal("Schlüssel liegt beim Nachbarn", Dienst<Kunden>().Lesen(1)!.Notiz); // Die Notiz gehört SendHelp.
 
         var neu = await plugin.PostAsJsonAsync($"{Weg}/kunden", eingabe with { Name = "Zweiter", FremdId = "wd-18" });
@@ -127,6 +128,37 @@ public sealed class AnbindungTests : Webtest {
         await Angemeldet();
         Assert.Contains("führt ein angebundenes Programm (Kennung wd-17)", WebUtility.HtmlDecode(await _browser.GetStringAsync("/kunden/1?reiter=kontakte")), StringComparison.Ordinal);
         Assert.Equal(new AnbindungBetreuer(1, "Daniel", null), Assert.Single(await plugin.GetAsync($"{Weg}/betreuer").Lesen<List<AnbindungBetreuer>>()));
+    }
+
+    [Fact]
+    public async Task DieAnsprechpartnerKommenVomAnderenProgrammUndBehaltenIhreAufgabe() {
+        _dienst.Kundencodes.KundeAnlegen("Muster");
+        var kunden = Dienst<Kunden>();
+        Assert.Null(kunden.PersonSpeichern(1, null, "Herr Alt", "Buchhaltung", "0331 1", null));
+        Assert.Null(kunden.PersonSpeichern(1, null, "Frau Bleibt", "Technik", null, null));
+        using var plugin = Plugin();
+        var eingabe = new AnbindungKundeEingabe("Muster", "wd-17", null, null, null, null, null);
+
+        // Ohne die Liste bleiben die Ansprechpartner, wie sie sind.
+        var unberuehrt = await plugin.PutAsJsonAsync($"{Weg}/kunden/1", eingabe).Lesen<AnbindungKunde>();
+        Assert.Equal(["Frau Bleibt", "Herr Alt"], unberuehrt.Personen.Select(p => p.Name));
+
+        var ersetzt = await plugin.PutAsJsonAsync($"{Weg}/kunden/1", eingabe with {
+            Personen = [new("frau bleibt", null, " 0331 2 ", "technik@example.org"), new("Herr Neu", "Einkauf", null, null)],
+        }).Lesen<AnbindungKunde>();
+        Assert.Equal([new AnbindungPerson("frau bleibt", "Technik", "0331 2", "technik@example.org"), new AnbindungPerson("Herr Neu", "Einkauf", null, null)], ersetzt.Personen);
+        Assert.Equal(ersetzt.Personen, Assert.Single(await plugin.GetAsync($"{Weg}/kunden").Lesen<List<AnbindungKunde>>()).Personen);
+
+        // Eine fehlerhafte Liste ändert nichts, auch nicht die Stammdaten.
+        foreach (var falsch in new AnbindungPerson[] { new(" ", null, null, null), new("Herr X", null, null, "quatsch"), new("Herr X", new string('x', 101), null, null) }) {
+            Assert.Equal(HttpStatusCode.BadRequest, (await plugin.PutAsJsonAsync($"{Weg}/kunden/1", eingabe with { Name = "Anders", Personen = [falsch] })).StatusCode);
+        }
+        Assert.Equal(HttpStatusCode.BadRequest, (await plugin.PutAsJsonAsync($"{Weg}/kunden/1", eingabe with { Personen = [.. Enumerable.Range(0, 31).Select(i => new AnbindungPerson($"Person {i}", null, null, null))] })).StatusCode);
+        Assert.Equal(("Muster", 2), (kunden.Lesen(1)!.Name, kunden.Personen(1).Count));
+
+        Assert.Empty((await plugin.PutAsJsonAsync($"{Weg}/kunden/1", eingabe with { Personen = [] }).Lesen<AnbindungKunde>()).Personen);
+        var neu = await plugin.PostAsJsonAsync($"{Weg}/kunden", eingabe with { Name = "Zweiter", FremdId = "wd-18", Personen = [new("Frau Erste", null, null, null)] }).Lesen<AnbindungKunde>();
+        Assert.Equal("Frau Erste", Assert.Single(neu.Personen).Name);
     }
 
     [Fact]
@@ -152,6 +184,121 @@ public sealed class AnbindungTests : Webtest {
         var weg = await plugin.GetAsync($"{Weg}/meldungen?seit={danach.Stand}").Lesen<AnbindungMeldungen>();
         Assert.Equal([id, selbst], weg.Meldungen.Select(m => m.Id).Order().Intersect([id, selbst]).OrderBy(g => g == id ? 0 : 1));
         Assert.All(weg.Meldungen, m => Assert.True(m is { Geloescht: true, Kunde: null, Status: null }));
+    }
+
+    private static Task<AnbindungTermine> Termine(HttpClient plugin, long seit = 0) => plugin.GetAsync($"{Weg}/termine?seit={seit}").Lesen<AnbindungTermine>();
+
+    [Fact]
+    public async Task EigeneTermineKommenMitJederAenderungAuchAusReihen() {
+        _dienst.Kundencodes.KundeAnlegen("Muster");
+        Dienst<Anmeldung>().MailSetzen(1, "daniel@example.org");
+        var (termine, serien) = (Dienst<Termine>(), Dienst<Serien>());
+        var um = _dienst.Uhr.Jetzt.UtcDateTime.AddDays(1);
+        var einzeln = termine.Speichern(null, 1, null, um, 60, Terminart.VorOrt, "Server", "Schlüssel mitnehmen", 1)!.Value;
+        using var plugin = Plugin();
+
+        var erster = Assert.Single((await Termine(plugin)).Termine);
+        Assert.Equal((1L, "Muster", 1L, "Daniel", "daniel@example.org", um, 60, Terminart.VorOrt, "Server", "Schlüssel mitnehmen", false, false, $"/termin/{einzeln}"),
+            (erster.KundeId, erster.Kunde, erster.BetreuerId, erster.Betreuer, erster.BetreuerMail, erster.Beginn, erster.Minuten, erster.Art, erster.Titel, erster.Notiz,
+                erster.Erledigt, erster.Wiederkehrend, erster.Adresse));
+        Assert.Contains("\"art\":\"vorOrt\"", await plugin.GetStringAsync($"{Weg}/termine"), StringComparison.Ordinal);
+
+        // Eine Reihe trägt gut ein Jahr im Voraus ein. Jeder Termin kommt einzeln und mit eigenem Stand.
+        serien.Beginnen(einzeln, Takt.Monat, true, null);
+        var reihe = await Termine(plugin, erster.Stand);
+        Assert.True(reihe.Termine.Count >= 13, $"{reihe.Termine.Count}");
+        Assert.Equal(reihe.Termine.Count, reihe.Termine.Select(t => t.Stand).Distinct().Count());
+        Assert.All(reihe.Termine, t => Assert.True(t is { Wiederkehrend: true, BetreuerId: 1, Titel: "Server", Kennung.Length: 16 }));
+        Assert.Equal(erster.Kennung, reihe.Termine.Single(t => t.Beginn == um).Kennung); // Der erste bleibt derselbe.
+
+        termine.ErledigtSetzen(einzeln);
+        var abgehakt = Assert.Single((await Termine(plugin, reihe.Stand)).Termine);
+        Assert.True(abgehakt.Erledigt && abgehakt.Kennung == erster.Kennung);
+
+        // Alle folgenden absagen: Jeder kommt als gelöscht, der abgehakte bleibt.
+        var folgender = termine.DerReihe(Dienst<Termine>().Lesen(einzeln)!.SerieId!.Value)[0];
+        serien.AbHierAbsagen(folgender.Id);
+        var abgesagt = await Termine(plugin, abgehakt.Stand);
+        Assert.Equal(reihe.Termine.Count - 1, abgesagt.Termine.Count);
+        Assert.All(abgesagt.Termine, t => Assert.True(t is { Geloescht: true, Kunde: null, Beginn: null }));
+        Assert.DoesNotContain(erster.Kennung, abgesagt.Termine.Select(t => t.Kennung));
+    }
+
+    [Fact]
+    public async Task WasNachSeinerFristVerschwindetKommtNichtAlsGeloescht() {
+        _dienst.Kundencodes.KundeAnlegen("Muster");
+        _dienst.Kundencodes.KundeAnlegen("Geht");
+        var termine = Dienst<Termine>();
+        var um = _dienst.Uhr.Jetzt.UtcDateTime.AddDays(1);
+        termine.Speichern(null, 1, null, um, 60, Terminart.VorOrt, "Alt", null);
+        termine.Speichern(null, 2, null, um.AddDays(500), 60, Terminart.Telefon, "Beim Kunden, der geht", null);
+        var stand = termine.Seit(0, null).Stand;
+        _dienst.Uhr.Jetzt += TimeSpan.FromDays(400);
+        Assert.Equal(1, Dienst<IEnumerable<Microsoft.Extensions.Hosting.IHostedService>>().OfType<Loeschung>().Single().Loeschen().Termine);
+        Assert.Empty(termine.Seit(stand, null).Termine); // Ein angebundenes Programm darf seine Fassung behalten.
+
+        _dienst.Zugangsloeschung.KundeLoeschen("Geht"); // Ein Kunde, der geht, nimmt seine Termine dagegen überall mit.
+        Assert.True(Assert.Single(termine.Seit(stand, null).Termine).Geloescht);
+    }
+
+    [Fact]
+    public async Task TermineAusDemAnderenProgrammStehenInDerWocheUndWarnenVorUeberschneidungen() {
+        _dienst.Kundencodes.KundeAnlegen("Muster");
+        Dienst<Anmeldung>().Anlegen("Anna");
+        using var plugin = Plugin();
+        using var zweites = Plugin("Zweites");
+        var um = new DateTimeOffset(2027, 1, 12, 9, 0, 0, TimeSpan.Zero); // Dienstag, 10 Uhr in Berlin.
+        var einsatz = new AnbindungFremdtermin(1, 1, um, 120, "Umzug Büro", "https://workdiary.example.org/einsatz/7");
+
+        var gespeichert = await plugin.PutAsJsonAsync($"{Weg}/fremdtermine/wd-7", einsatz).Lesen<AnbindungFremdtermin>();
+        Assert.Equal(einsatz with { FremdId = "wd-7" }, gespeichert);
+        await plugin.PutAsJsonAsync($"{Weg}/fremdtermine/wd-7", einsatz with { Minuten = 90 }).Lesen<AnbindungFremdtermin>(); // Dieselbe Kennung ersetzt.
+        await plugin.PutAsJsonAsync($"{Weg}/fremdtermine/wd-8", einsatz with { BetreuerId = 2, KundeId = null, Titel = "Schulung", Adresse = null }).Lesen<AnbindungFremdtermin>();
+        Assert.Equal([("wd-7", 90), ("wd-8", 120)], (await plugin.GetAsync($"{Weg}/fremdtermine").Lesen<List<AnbindungFremdtermin>>()).Select(t => (t.FremdId!, t.Minuten)));
+        Assert.Empty(await zweites.GetAsync($"{Weg}/fremdtermine").Lesen<List<AnbindungFremdtermin>>()); // Jede Anbindung sieht nur ihre.
+        Assert.Equal(HttpStatusCode.NotFound, (await zweites.DeleteAsync($"{Weg}/fremdtermine/wd-7")).StatusCode);
+
+        foreach (var falsch in new[] { einsatz with { BetreuerId = 99 }, einsatz with { KundeId = 99 }, einsatz with { Minuten = 0 }, einsatz with { Beginn = null },
+                     einsatz with { Adresse = "javascript:alert(1)" }, einsatz with { Titel = new string('x', 201) } }) {
+            Assert.Equal(HttpStatusCode.BadRequest, (await plugin.PutAsJsonAsync($"{Weg}/fremdtermine/wd-9", falsch)).StatusCode);
+        }
+
+        await Angemeldet();
+        var woche = WebUtility.HtmlDecode(await _browser.GetStringAsync("/termine?woche=2027-01-11"));
+        Assert.Contains("href=\"https://workdiary.example.org/einsatz/7\"", woche, StringComparison.Ordinal);
+        Assert.Contains("Umzug Büro", woche, StringComparison.Ordinal);
+        Assert.Contains("Aus workDiary, Anna", woche, StringComparison.Ordinal); // Bei fremden steht, wessen Termin es ist.
+        // Heute ist Montag. Am Dienstag steht der Einsatz im eigenen Tag auf der Startseite.
+        Assert.DoesNotContain("Umzug Büro", WebUtility.HtmlDecode(await _browser.GetStringAsync("/")), StringComparison.Ordinal);
+        _dienst.Uhr.Jetzt += TimeSpan.FromDays(1);
+        await Angemeldet(); // Die Sitzung von gestern ist abgelaufen.
+        var start = WebUtility.HtmlDecode(await _browser.GetStringAsync("/"));
+        Assert.Contains("Umzug Büro", start, StringComparison.Ordinal);
+        Assert.DoesNotContain("Schulung", start, StringComparison.Ordinal); // Annas Termin gehört nicht in Daniels Tag.
+        _dienst.Uhr.Jetzt -= TimeSpan.FromDays(1);
+
+        // Ein eigener Termin zur selben Zeit: Daniel wird gewarnt, für Anna um 13 Uhr nicht.
+        (string, string)[] Felder(string beginn, string wer) => [("kunde", "1"), ("beginn", beginn), ("minuten", "60"), ("art", "VorOrt"), ("betreuer", wer)];
+        var gewarnt = WebUtility.HtmlDecode(await (await Absenden(_browser, "/termin", "/termin", Felder("2027-01-12T10:30", "1"))).Content.ReadAsStringAsync());
+        Assert.Contains("In workDiary liegt um diese Zeit schon", gewarnt, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Redirect, (await Absenden(_browser, "/termin", "/termin", Felder("2027-01-12T13:00", "2"))).StatusCode);
+        var eigener = Assert.Single(Dienst<Termine>().Zwischen(um.UtcDateTime, um.UtcDateTime.AddDays(1)));
+        Assert.Equal("Anna", eigener.Betreuer);
+        Assert.Empty(Dienst<Termine>().Anstehend(um.UtcDateTime.AddDays(1), 1)); // Daniel wird an Annas Termin nicht erinnert.
+        Assert.Single(Dienst<Termine>().Anstehend(um.UtcDateTime.AddDays(1), 2));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await plugin.DeleteAsync($"{Weg}/fremdtermine/wd-7")).StatusCode);
+        Dienst<Anbindungen>().Loeschen(1); // Mit der Anbindung verschwindet, was sie gebracht hat.
+        Assert.Empty(Dienst<Fremdtermine>().Zwischen(um.UtcDateTime.AddDays(-7), um.UtcDateTime.AddDays(7)));
+    }
+
+    [Fact]
+    public async Task AufDemServerLegtEinBefehlDieAnbindungAn() {
+        using var ausgabe = new StringWriter();
+        Assert.Equal(0, Verwaltung.Ausfuehren(["anbindung-anlegen", "workDiary"], _dienst.Services, ausgabe));
+        using var plugin = _dienst.MitSchluessel(System.Text.RegularExpressions.Regex.Match(ausgabe.ToString(), "[0-9a-f]{64}").Value);
+        Assert.Equal(HttpStatusCode.OK, (await plugin.GetAsync($"{Weg}/zeiten")).StatusCode);
+        Assert.Equal(1, Verwaltung.Ausfuehren(["anbindung-anlegen", "workDiary"], _dienst.Services, ausgabe)); // Den Namen gibt es schon.
     }
 
     [Fact]

@@ -11,21 +11,22 @@ public sealed record Hinweis(string? Art, string Titel, string Text, string Ziel
 public sealed record Rahmen(string Marke, int Offene, int AuffaelligeComputer, string Neue, Uhrstand? Uhr, IReadOnlyList<Hinweis> Hinweise);
 
 public sealed class Rahmenbau(Live live, Meldungen meldungen, Uhren uhren, Termine termine, Kunden kunden, Betrieb betrieb, Ansicht ansicht) {
+    // Erinnert wird nur an die eigenen Termine und an die, bei denen kein Betreuer steht.
     /// <param name="betreuer">Wer die Seite ansieht. Die Leiste zeigt seine laufende Uhr.</param>
     public Rahmen Bauen(long betreuer) {
         var marke = live.Marke(); // Zuerst, siehe oben.
         var kurz = meldungen.OffeneKurz();
         var neue = kurz.Where(o => o.Neu).Select(o => $"{o.Id:N}{(o.Dringend ? "!" : "")}")
             .Concat(kurz.Where(o => o.Antwort > 0).Select(o => $"antwort{o.Id:N}.{o.Antwort}"))
-            .Concat(termine.Gleich().Select(t => $"termin{t}"));
-        return new Rahmen(marke, kurz.Count, kunden.AuffaelligeComputer(), string.Join(' ', neue), uhren.Laufende(betreuer), Hinweise());
+            .Concat(termine.Gleich(betreuer).Select(t => $"termin{t}"));
+        return new Rahmen(marke, kurz.Count, kunden.AuffaelligeComputer(), string.Join(' ', neue), uhren.Laufende(betreuer), Hinweise(betreuer));
     }
 
     /// <summary>Alles, worauf gerade jemand wartet, und was am Dienst selbst nicht stimmt. Ohne den Text der Meldung, der steht im Leitstand.</summary>
-    private List<Hinweis> Hinweise() => [
+    private List<Hinweis> Hinweise(long betreuer) => [
         .. meldungen.Liste(nurOffene: true).Where(z => z.Meldung.AntwortUm is not null || z.Meldung.Status == MeldungsStatus.Angekommen || ansicht.Ueberfaellig(z.Meldung))
             .Select(z => new Hinweis(ansicht.Marken(z)[0].Art, z.Meldung.Kunde, ansicht.Zeile(z).Text, $"/meldung/{z.Meldung.Id}")),
-        .. termine.Anstehend(ansicht.Tagesbeginn(ansicht.Heute.AddDays(1))).Select(t => (Termin: t, Stand: ansicht.Terminstand(t))).Where(t => t.Stand.Art is not null)
+        .. termine.Anstehend(ansicht.Tagesbeginn(ansicht.Heute.AddDays(1)), betreuer).Select(t => (Termin: t, Stand: ansicht.Terminstand(t))).Where(t => t.Stand.Art is not null)
             .Select(t => new Hinweis("stoert", t.Termin.Kunde, $"Termin {ansicht.Uhr(t.Termin.Beginn)}: {t.Stand.Text}", $"/termin/{t.Termin.Id}")),
         .. betrieb.Pruefen().Where(p => p.Gut == false).Select(p => new Hinweis("stoert", p.Name, p.Text + (p.Um is { } um ? $", {ansicht.Zeit(um)}" : ""), "/verwaltung")),
     ];

@@ -6,7 +6,8 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 namespace SendHelp.Server.Web;
 
 /// <summary>Einen Termin anlegen, ändern, absagen und abhaken.</summary>
-public sealed class TerminModel(Termine termine, Serien serien, Meldungen meldungen, Kunden kunden, Zeiten zeiten, Uhren uhren, Ansicht ansicht) : PageModel {
+public sealed class TerminModel(
+    Termine termine, Fremdtermine fremde, Serien serien, Meldungen meldungen, Kunden kunden, Zeiten zeiten, Uhren uhren, Anmeldung anmeldung, Ansicht ansicht) : PageModel {
     public Terminformular Formular { get; private set; } = null!;
     public Termin? Termin { get; private set; }
 
@@ -27,17 +28,19 @@ public sealed class TerminModel(Termine termine, Serien serien, Meldungen meldun
         if (meldung is not null && e is null) {
             return NotFound();
         }
-        Formular = new(null, e?.KundeId ?? kunde, meldung, ansicht.Terminvorschlag(Zeiten.TagLesen(tag)), Mitteilbar(e));
+        Formular = new(null, e?.KundeId ?? kunde, meldung, ansicht.Terminvorschlag(Zeiten.TagLesen(tag)), Mitteilbar(e)) { BetreuerId = User.Betreuer() };
         return Fertig();
     }
 
     public IActionResult OnPost(
         long? id, long? kunde, Guid? meldung, string? beginn, int? minuten, Terminart? art, string? titel, string? notiz, bool mitteilen, string? trotzdem,
-        Takt? takt, string? bis, bool verschieben, bool folgende) {
+        Takt? takt, string? bis, bool verschieben, bool folgende, long? betreuer) {
         if (id is not null && !Bestehenden(id.Value)) {
             return NotFound();
         }
         var bisher = Termin;
+        // Das kurze Formular in der Meldung fragt nicht, wer: Dann bleibt es beim bisherigen, und ein neuer gehört dem, der ihn anlegt.
+        var wer = betreuer is { } b && anmeldung.Lesen(b) is not null ? b : bisher?.BetreuerId ?? User.Betreuer();
         var e = (bisher?.MeldungId ?? meldung) is { } m ? meldungen.Einzelheiten(m) : null;
         if (id is null && meldung is not null && e is null) {
             return NotFound();
@@ -46,6 +49,7 @@ public sealed class TerminModel(Termine termine, Serien serien, Meldungen meldun
         Formular = new(id, gewaehlt, e?.Meldung.Id, beginn ?? "", Mitteilbar(e)) {
             Minuten = minuten ?? 0, Art = art is { } a && Enum.IsDefined(a) ? a : Terminart.VorOrt, Titel = titel, Notiz = notiz, Mitteilen = mitteilen,
             Takt = takt is { } w && Enum.IsDefined(w) ? w : null, Bis = bis, Verschieben = verschieben, InReihe = Serie is not null, Folgende = folgende,
+            BetreuerId = wer,
         };
         takt = Formular.Takt;
         var ende = Zeiten.TagLesen(bis);
@@ -64,14 +68,14 @@ public sealed class TerminModel(Termine termine, Serien serien, Meldungen meldun
         var gewarnt = string.Create(CultureInfo.InvariantCulture, $"{beginn}+{minuten}{(takt is null ? "" : $"+{takt}+{bis}+{verschieben}+{folgende}")}");
         var reiheNeu = takt is not null && (Serie is null || folgende);
         if (Fehler is null && trotzdem != gewarnt && Bedenken(um!.Value, minuten!.Value, id, folgende ? Serie?.Id : null,
-                reiheNeu ? serien.Vorschau(um.Value, takt!.Value, verschieben, ende) : [], bisher?.Beginn) is { } bedenken) {
+                reiheNeu ? serien.Vorschau(um.Value, takt!.Value, verschieben, ende) : [], bisher?.Beginn, wer) is { } bedenken) {
             Fehler = $"{bedenken} Zum Speichern bitte noch einmal bestätigen.";
             Formular = Formular with { Trotzdem = gewarnt };
         }
         if (Fehler is not null) {
             return Fertig();
         }
-        if (termine.Speichern(id, gewaehlt!.Value, e?.Meldung.Id, um!.Value, minuten!.Value, Formular.Art, titel, notiz) is not { } nummer) {
+        if (termine.Speichern(id, gewaehlt!.Value, e?.Meldung.Id, um!.Value, minuten!.Value, Formular.Art, titel, notiz, wer) is not { } nummer) {
             return NotFound();
         }
         if (folgende) {
@@ -88,15 +92,19 @@ public sealed class TerminModel(Termine termine, Serien serien, Meldungen meldun
 
     /// <param name="weitere">Alle folgenden Termine, wenn eine Reihe daraus wird.</param>
     /// <returns>Was man vor dem Speichern wissen sollte, oder null.</returns>
-    private string? Bedenken(DateTime um, int minuten, long? id, long? serie, List<DateTime> weitere, DateTime? bisher) {
+    /// <param name="wer">Geprüft wird nur, was bei diesem Betreuer liegt, hier und in angebundenen Programmen.</param>
+    private string? Bedenken(DateTime um, int minuten, long? id, long? serie, List<DateTime> weitere, DateTime? bisher, long wer) {
         var saetze = new List<string>();
-        if (termine.Ueberschneidungen(um, minuten, id, serie) is [var schon, ..]) {
+        if (termine.Ueberschneidungen(um, minuten, id, serie, wer) is [var schon, ..]) {
             saetze.Add($"Um diese Zeit liegt schon: {ansicht.Terminzeit(schon.Beginn)} bis {ansicht.Uhr(schon.Ende)}, {schon.Kunde}.");
+        }
+        if (fremde.Ueberschneidungen(um, minuten, wer) is [var fremd, ..]) {
+            saetze.Add($"In {fremd.Quelle} liegt um diese Zeit schon: {ansicht.Terminzeit(fremd.Beginn)} bis {ansicht.Uhr(fremd.Ende)}{((fremd.Titel ?? fremd.Kunde) is { } was ? $", {was}" : "")}.");
         }
         if (um != bisher && ansicht.Frei(ansicht.Tag(um)) is { } frei) {
             saetze.Add($"Am {Ansicht.Datum(ansicht.Tag(um))} ist frei: {frei}.");
         }
-        var spaeter = weitere.SelectMany(w => termine.Ueberschneidungen(w, minuten, id, serie).Take(1)).ToList();
+        var spaeter = weitere.SelectMany(w => termine.Ueberschneidungen(w, minuten, id, serie, wer).Take(1)).ToList();
         if (spaeter.Count > 0) {
             saetze.Add($"{(spaeter.Count == 1 ? "Eine Wiederholung überschneidet" : $"{spaeter.Count} Wiederholungen überschneiden")} sich mit anderen Terminen, zuerst {ansicht.Terminzeit(spaeter[0].Beginn)}, {spaeter[0].Kunde}.");
         }
@@ -154,6 +162,7 @@ public sealed class TerminModel(Termine termine, Serien serien, Meldungen meldun
         Formular = new(id, t.KundeId, t.MeldungId, ansicht.Eingabe(t.Beginn), t.Mitteilbar) {
             Minuten = t.Minuten, Art = t.Art, Titel = t.Titel, Notiz = t.Notiz, Mitteilen = t is { Mitteilbar: true, Mitgeteilt: true },
             Takt = Serie?.Takt, Bis = Serie?.Bis is { } bis ? Zeiten.Tagestext(bis) : null, Verschieben = Serie?.Verschieben ?? true, InReihe = Serie is not null,
+            BetreuerId = t.BetreuerId,
         };
         Minutenvorschlag = t.MeldungId is { } m && (zeiten.ZurMeldung(m).Count > 0 || uhren.ZurMeldung(m).Count > 0) ? null : t.Minuten;
         return true;
@@ -162,7 +171,7 @@ public sealed class TerminModel(Termine termine, Serien serien, Meldungen meldun
     private PageResult Fertig() {
         // Steht der Kunde durch die Meldung oder den Termin fest, gibt es nichts zu wählen.
         Kunde = Formular is { MeldungId: null, Id: null } ? null : kunden.Lesen(Formular.KundeId ?? 0)?.Name;
-        Formular = Formular with { Kunden = Kunde is null ? kunden.Liste() : [] };
+        Formular = Formular with { Kunden = Kunde is null ? kunden.Liste() : [], Betreuer = anmeldung.Liste() };
         return Page();
     }
 

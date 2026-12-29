@@ -6,14 +6,24 @@ namespace SendHelp.Server.Vertrag;
 /// <param name="Mail">Unter dieser Adresse führt das andere Programm den Betreuer.</param>
 public sealed record AnbindungBetreuer(long Id, string Name, string? Mail);
 
+/// <summary>Ein weiterer Ansprechpartner eines Kunden, neben dem in den Stammdaten.</summary>
+/// <param name="Aufgabe">Wofür er zuständig ist. Fehlt sie in einer Eingabe, bleibt die bisherige desselben Namens.</param>
+public sealed record AnbindungPerson(string? Name, string? Aufgabe, string? Telefon, string? Mail);
+
 /// <param name="FremdId">Kennung des Kunden im anderen Programm. Null, solange er dort niemandem zugeordnet ist.</param>
 /// <param name="Projekt">Nummer oder Name des Projekts im anderen Programm, zu dem die Zeiten dieses Kunden gehören.</param>
 public sealed record AnbindungKunde(
-    long Id, string Name, string? FremdId, string? Ansprechpartner, string? Telefon, string? Mail, string? Anschrift, string? Projekt);
+    long Id, string Name, string? FremdId, string? Ansprechpartner, string? Telefon, string? Mail, string? Anschrift, string? Projekt) {
+    /// <summary>Weitere Ansprechpartner, nach Namen geordnet.</summary>
+    public IReadOnlyList<AnbindungPerson> Personen { get; init; } = [];
+}
 
 /// <summary>Stammdaten, wie das andere Programm sie führt. Was fehlt, wird geleert; nur die Notiz bleibt, sie gehört SendHelp.</summary>
 public sealed record AnbindungKundeEingabe(
-    string? Name, string? FremdId, string? Ansprechpartner, string? Telefon, string? Mail, string? Anschrift, string? Projekt);
+    string? Name, string? FremdId, string? Ansprechpartner, string? Telefon, string? Mail, string? Anschrift, string? Projekt) {
+    /// <summary>Weitere Ansprechpartner. Die Liste ersetzt die bisherigen; ohne Angabe bleiben sie, wie sie sind.</summary>
+    public IReadOnlyList<AnbindungPerson>? Personen { get; init; }
+}
 
 /// <param name="Kennung">Bleibt für immer dieselbe, auch wenn die Zeit geändert wird.</param>
 /// <param name="Stand">Steigt mit jeder Änderung. Den höchsten gesehenen gibt der nächste Abruf als "seit" zurück.</param>
@@ -45,3 +55,24 @@ public sealed record AnbindungMeldung(
     Dringlichkeit? Dringlichkeit = null, MeldungsStatus? Status = null, DateTime? StatusUm = null, bool SelbstNotiert = false, string? Adresse = null);
 
 public sealed record AnbindungMeldungen(long Stand, bool Weitere, IReadOnlyList<AnbindungMeldung> Meldungen);
+
+/// <summary>Ein Termin aus SendHelp. Ändern lässt er sich nur dort.</summary>
+/// <param name="Geloescht">Abgesagt oder gelöscht. Alle weiteren Felder sind dann leer.</param>
+/// <param name="Art">vorOrt, fernwartung oder telefon.</param>
+/// <param name="Titel">Schreibt der Betreuer. Der Text der Meldung steht nie darin.</param>
+/// <param name="Wiederkehrend">Gehört zu einer Reihe. Jeder Termin der Reihe kommt einzeln.</param>
+/// <param name="Adresse">Öffnet den Termin in der Webübersicht.</param>
+public sealed record AnbindungTermin(
+    string Kennung, long Stand, bool Geloescht, long? KundeId = null, string? Kunde = null, string? KundeFremdId = null,
+    long? BetreuerId = null, string? Betreuer = null, string? BetreuerMail = null, DateTime? Beginn = null, int Minuten = 0, Terminart? Art = null,
+    string? Titel = null, string? Notiz = null, bool Erledigt = false, bool Wiederkehrend = false, Guid? MeldungId = null, string? Adresse = null);
+
+public sealed record AnbindungTermine(long Stand, bool Weitere, IReadOnlyList<AnbindungTermin> Termine);
+
+/// <summary>Ein Termin, den das andere Programm führt. SendHelp zeigt ihn an und warnt vor Überschneidungen.</summary>
+/// <param name="BetreuerId">Wessen Termin es ist. Ohne Angabe gilt er für alle.</param>
+/// <param name="Adresse">Öffnet ihn im anderen Programm, mit https://.</param>
+public sealed record AnbindungFremdtermin(long? BetreuerId, long? KundeId, DateTimeOffset? Beginn, int Minuten, string? Titel, string? Adresse) {
+    /// <summary>In Antworten die Kennung aus der Adresse des Aufrufs.</summary>
+    public string? FremdId { get; init; }
+}

@@ -4,6 +4,7 @@ using Microsoft.Data.Sqlite;
 
 namespace SendHelp.Server;
 
+[System.Text.Json.Serialization.JsonConverter(typeof(Vertrag.KleinbuchstabenConverter<Terminart>))]
 public enum Terminart { VorOrt, Fernwartung, Telefon }
 
 /// <param name="Titel">Schreibt der Betreuer, der Kunde sieht ihn nicht.</param>
@@ -14,6 +15,10 @@ public enum Terminart { VorOrt, Fernwartung, Telefon }
 public sealed record Termin(
     long Id, long KundeId, string Kunde, Guid? MeldungId, DateTime Beginn, int Minuten, Terminart Art,
     string? Titel, string? Notiz, bool Mitgeteilt, bool Erledigt, bool Mitteilbar, string? Meldungstext, long? SerieId) {
+    /// <summary>Wessen Termin es ist. Null bei Terminen von früher, als es mehrere Betreuer gab und keiner eingetragen wurde.</summary>
+    public long? BetreuerId { get; init; }
+    public string? Betreuer { get; init; }
+
     public DateTime Ende => Beginn.AddMinutes(Minuten);
     public string? Worum => Titel ?? Meldungstext;
 }
@@ -27,24 +32,27 @@ public sealed class Termine(Datenbank datenbank, TimeProvider uhr) {
     public static readonly TimeSpan Vorlauf = TimeSpan.FromMinutes(15);
 
     private const string Spalten = """
-        SELECT t.*, k.name AS kunde, m.text AS meldungstext, m.id IS NOT NULL AND m.herkunft IS NULL AND m.status <> 'Erledigt' AS mitteilbar
-        FROM termine t JOIN kunden k ON k.id = t.kunde_id LEFT JOIN meldungen m ON m.id = t.meldung_id
+        SELECT t.*, k.name AS kunde, k.fremd_id AS kunde_fremd, b.name AS betreuer, b.mail AS betreuer_mail, m.text AS meldungstext,
+               m.id IS NOT NULL AND m.herkunft IS NULL AND m.status <> 'Erledigt' AS mitteilbar
+        FROM termine t JOIN kunden k ON k.id = t.kunde_id LEFT JOIN meldungen m ON m.id = t.meldung_id LEFT JOIN betreuer b ON b.id = t.betreuer_id
         """ + " ";
 
     private DateTime Jetzt => uhr.GetUtcNow().UtcDateTime;
 
     /// <param name="id">Null legt einen neuen an.</param>
+    /// <param name="betreuer">Wessen Termin es ist. Null lässt beim Ändern den bisherigen stehen.</param>
     /// <returns>Die Nummer, oder null, wenn es den Termin, den Kunden oder dessen Meldung nicht gibt.</returns>
-    public long? Speichern(long? id, long kunde, Guid? meldung, DateTime beginn, int minuten, Terminart art, string? titel, string? notiz) {
+    public long? Speichern(long? id, long kunde, Guid? meldung, DateTime beginn, int minuten, Terminart art, string? titel, string? notiz, long? betreuer = null) {
         using var db = datenbank.Oeffnen();
         return db.Zeilen(id is null ? """
-            INSERT INTO termine (kunde_id, meldung_id, beginn, minuten, art, titel, notiz)
-            SELECT id, $meldung, $beginn, $minuten, $art, $titel, $notiz FROM kunden WHERE id = $kunde AND ($meldung IS NULL OR EXISTS
+            INSERT INTO termine (kunde_id, meldung_id, beginn, minuten, art, titel, notiz, betreuer_id)
+            SELECT id, $meldung, $beginn, $minuten, $art, $titel, $notiz, $wer FROM kunden WHERE id = $kunde AND ($meldung IS NULL OR EXISTS
                 (SELECT 1 FROM meldungen m JOIN arbeitsplaetze a ON a.id = m.arbeitsplatz_id WHERE m.id = $meldung AND a.kunde_id = $kunde))
             RETURNING id
             """ : """
-            UPDATE termine SET beginn = $beginn, minuten = $minuten, art = $art, titel = $titel, notiz = $notiz WHERE id = $id RETURNING id
-            """, z => (long?)z.GetInt64(0),
+            UPDATE termine SET beginn = $beginn, minuten = $minuten, art = $art, titel = $titel, notiz = $notiz, betreuer_id = COALESCE($wer, betreuer_id)
+            WHERE id = $id RETURNING id
+            """, z => (long?)z.GetInt64(0), ("$wer", betreuer),
             ("$id", id), ("$kunde", kunde), ("$meldung", meldung?.ToString()), ("$beginn", beginn.Millisekunden()), ("$minuten", minuten),
             ("$art", art.ToString()), ("$titel", Leer(titel)), ("$notiz", Leer(notiz))).FirstOrDefault();
     }
@@ -72,23 +80,26 @@ public sealed class Termine(Datenbank datenbank, TimeProvider uhr) {
 
     /// <summary>Was in dieser Zeit schon liegt.</summary>
     /// <param name="ausserSerie">Reihe, deren Termine gerade alle geändert werden.</param>
-    public List<Termin> Ueberschneidungen(DateTime beginn, int minuten, long? ausser, long? ausserSerie = null) =>
-        Holen("t.erledigt = 0 AND t.beginn < $bis AND t.beginn + t.minuten * 60000 > $von AND t.id IS NOT $ausser AND ($serie IS NULL OR t.serie_id IS NOT $serie)",
-            ("$serie", ausserSerie), ("$von", beginn.Millisekunden()), ("$bis", beginn.AddMinutes(minuten).Millisekunden()), ("$ausser", ausser));
+    /// <param name="betreuer">Nur dessen Termine und die ohne Betreuer. Null nimmt alle.</param>
+    public List<Termin> Ueberschneidungen(DateTime beginn, int minuten, long? ausser, long? ausserSerie = null, long? betreuer = null) =>
+        Holen($"t.erledigt = 0 AND t.beginn < $bis AND t.beginn + t.minuten * 60000 > $von AND t.id IS NOT $ausser AND ($serie IS NULL OR t.serie_id IS NOT $serie) AND {Eigene}",
+            ("$serie", ausserSerie), ("$wer", betreuer), ("$von", beginn.Millisekunden()), ("$bis", beginn.AddMinutes(minuten).Millisekunden()), ("$ausser", ausser));
 
     /// <summary>Offene bis zum Ende des Tages, auch vergessene der letzten Woche. Ist nichts dabei, der nächste in den kommenden sieben Tagen.</summary>
-    public List<Termin> Anstehend(DateTime tagesende) {
-        var liste = Holen("t.erledigt = 0 AND t.beginn >= $von AND t.beginn < $bis",
+    /// <param name="betreuer">Nur dessen Termine und die ohne Betreuer. Null nimmt alle.</param>
+    public List<Termin> Anstehend(DateTime tagesende, long? betreuer = null) {
+        var liste = Holen($"t.erledigt = 0 AND t.beginn >= $von AND t.beginn < $bis AND {Eigene}", ("$wer", betreuer),
             ("$von", Jetzt.AddDays(-7).Millisekunden()), ("$bis", tagesende.AddDays(7).Millisekunden()));
         var heute = liste.Where(t => t.Beginn < tagesende).ToList();
         return heute.Count > 0 ? heute : [.. liste.Take(1)];
     }
 
     /// <summary>Nummern der Termine, die gleich beginnen.</summary>
-    public List<long> Gleich() {
+    /// <param name="betreuer">Nur dessen Termine und die ohne Betreuer. Null nimmt alle.</param>
+    public List<long> Gleich(long? betreuer = null) {
         using var db = datenbank.Oeffnen();
-        return db.Zeilen("SELECT id FROM termine WHERE erledigt = 0 AND beginn > $jetzt AND beginn <= $bis ORDER BY beginn", z => z.GetInt64(0),
-            ("$jetzt", Jetzt.Millisekunden()), ("$bis", (Jetzt + Vorlauf).Millisekunden()));
+        return db.Zeilen($"SELECT id FROM termine t WHERE erledigt = 0 AND beginn > $jetzt AND beginn <= $bis AND {Eigene} ORDER BY beginn", z => z.GetInt64(0),
+            ("$wer", betreuer), ("$jetzt", Jetzt.Millisekunden()), ("$bis", (Jetzt + Vorlauf).Millisekunden()));
     }
 
     /// <summary>Alle offenen eines Kunden, auf Wunsch dahinter die letzten erledigten.</summary>
@@ -104,6 +115,37 @@ public sealed class Termine(Datenbank datenbank, TimeProvider uhr) {
     public List<Termin> DerReihe(long serie) =>
         Holen("t.serie_id = $serie AND t.erledigt = 0 AND t.beginn >= $jetzt", ("$serie", serie), ("$jetzt", Jetzt.Millisekunden()));
 
+    /// <summary>Was einen Betreuer angeht: seine Termine und die, bei denen keiner steht.</summary>
+    private const string Eigene = "($wer IS NULL OR t.betreuer_id IS NULL OR t.betreuer_id = $wer)";
+
+    /// <summary>
+    /// Für ein angebundenes Programm: alle Termine, die sich seit einem Stand geändert haben, die älteste Änderung zuerst.
+    /// Gelöschte und abgesagte kommen nur mit ihrer Kennung.
+    /// </summary>
+    /// <param name="adresse">Unter der die Webübersicht erreichbar ist.</param>
+    public Vertrag.AnbindungTermine Seit(long seit, string? adresse, int hoechstens = 500) {
+        var anfang = (adresse ?? "").TrimEnd('/');
+        using var db = datenbank.Oeffnen();
+        // Zähler und Zeilen müssen zusammenpassen, sonst ginge eine Änderung dazwischen verloren.
+        using var tx = db.BeginTransaction(deferred: true);
+        var stand = db.Wert<long>("SELECT termine FROM zaehler");
+        var zeilen = db.Zeilen($"{Spalten}WHERE t.stand > $seit ORDER BY t.stand LIMIT {hoechstens + 1}", z => {
+            var t = Lesen(z);
+            return new Vertrag.AnbindungTermin(z.Text("kennung"), z.GetInt64(z.GetOrdinal("stand")), false, t.KundeId, t.Kunde, z.TextOderNull("kunde_fremd"),
+                t.BetreuerId, t.Betreuer, z.TextOderNull("betreuer_mail"), t.Beginn, t.Minuten, t.Art, t.Titel, t.Notiz, t.Erledigt, t.SerieId is not null, t.MeldungId,
+                string.Create(CultureInfo.InvariantCulture, $"{anfang}/termin/{t.Id}"));
+        }, ("$seit", seit));
+        zeilen.AddRange(db.Zeilen($"SELECT stand, kennung FROM termine_entfernt WHERE stand > $seit ORDER BY stand LIMIT {hoechstens + 1}",
+            z => new Vertrag.AnbindungTermin(z.GetString(1), z.GetInt64(0), true), ("$seit", seit)));
+        zeilen = [.. zeilen.OrderBy(z => z.Stand).Take(hoechstens + 1)];
+        var weitere = zeilen.Count > hoechstens;
+        if (weitere) {
+            zeilen.RemoveAt(hoechstens);
+            stand = zeilen[^1].Stand;
+        }
+        return new Vertrag.AnbindungTermine(stand, weitere, zeilen);
+    }
+
     private List<Termin> Holen(string bedingung, params (string, object?)[] werte) {
         using var db = datenbank.Oeffnen();
         return db.Zeilen($"{Spalten}WHERE {bedingung} ORDER BY t.beginn, t.id", Lesen, werte);
@@ -114,7 +156,9 @@ public sealed class Termine(Datenbank datenbank, TimeProvider uhr) {
         return new(z.GetInt64(0), z.GetInt64(1), z.Text("kunde"), z.TextOderNull("meldung_id") is { } id ? Guid.Parse(id) : null, z.Zeit("beginn"),
             z.GetInt32(z.GetOrdinal("minuten")), Enum.Parse<Terminart>(z.Text("art")), z.TextOderNull("titel"), z.TextOderNull("notiz"),
             Ja("mitgeteilt"), Ja("erledigt"), Ja("mitteilbar"), z.TextOderNull("meldungstext"),
-            z.IsDBNull(z.GetOrdinal("serie_id")) ? null : z.GetInt64(z.GetOrdinal("serie_id")));
+            z.IsDBNull(z.GetOrdinal("serie_id")) ? null : z.GetInt64(z.GetOrdinal("serie_id"))) {
+            BetreuerId = z.IsDBNull(z.GetOrdinal("betreuer_id")) ? null : z.GetInt64(z.GetOrdinal("betreuer_id")), Betreuer = z.TextOderNull("betreuer"),
+        };
     }
 
     /// <summary>

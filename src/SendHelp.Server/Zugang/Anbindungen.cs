@@ -42,16 +42,18 @@ public sealed class Anbindungen(Datenbank datenbank, TimeProvider uhr) {
     }
 
     /// <summary>Prüft den Schlüssel und merkt sich ab und zu den Zeitpunkt.</summary>
-    public bool MeldetSich(string schluessel) {
+    /// <returns>Nummer der Anbindung, oder null bei falschem oder gesperrtem Schlüssel.</returns>
+    public long? MeldetSich(string schluessel) {
         using var db = datenbank.Oeffnen();
         var hash = Schluessel.Hash(schluessel);
-        var treffer = db.Zeilen("SELECT zuletzt_um FROM anbindungen WHERE schluessel_hash = $hash AND gesperrt = 0", z => z.ZeitOderNull("zuletzt_um"), ("$hash", hash));
+        var treffer = db.Zeilen("SELECT id, zuletzt_um FROM anbindungen WHERE schluessel_hash = $hash AND gesperrt = 0",
+            z => (Id: z.GetInt64(0), Zuletzt: z.ZeitOderNull("zuletzt_um")), ("$hash", hash));
         if (treffer.Count == 0) {
-            return false;
+            return null;
         }
-        if (treffer[0] is not { } zuletzt || Jetzt - zuletzt > Schreibabstand) {
+        if (treffer[0].Zuletzt is not { } zuletzt || Jetzt - zuletzt > Schreibabstand) {
             db.Ausfuehren("UPDATE anbindungen SET zuletzt_um = $jetzt WHERE schluessel_hash = $hash", ("$jetzt", Jetzt.Millisekunden()), ("$hash", hash));
         }
-        return true;
+        return treffer[0].Id;
     }
 }

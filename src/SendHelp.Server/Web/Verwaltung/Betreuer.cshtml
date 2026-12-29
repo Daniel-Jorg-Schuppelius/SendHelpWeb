@@ -1,0 +1,46 @@
+@page "/betreuer"
+@model BetreuerModel
+@{
+    ViewData["Title"] = "Betreuer";
+    ViewData["Bereich"] = "verwaltung";
+}
+<div class="kopf"><h1>Betreuer</h1><a class="knopf rechts" href="/verwaltung">Zur Verwaltung</a></div>
+<partial name="_Einmalig" model="Model.Neu" />
+@if (Model.Fehler is not null) {
+    <p class="fehler" role="alert">@Model.Fehler</p>
+}
+<div class="nebeneinander">
+    <section class="karte">
+        <h2>Zugänge</h2>
+        <ul class="zeilen">
+            @foreach (var b in Model.Liste) {
+                <li>
+                    <form method="post" asp-page-handler="Speichern" class="reihe">
+                        <input type="hidden" name="id" value="@b.Id">
+                        <label>Name@(b.Id == Model.Ich ? " (du)" : "") <input name="name" value="@b.Name" maxlength="@Grenzen.Name" required></label>
+                        <label class="breit">E-Mail-Adresse in workDiary <input type="email" name="mail" value="@b.Mail" maxlength="@Grenzen.Mail"></label>
+                        <button>Speichern</button>
+                    </form>
+                    <form method="post" asp-page-handler="Zuruecksetzen" class="reihe">
+                        <input type="hidden" name="id" value="@b.Id">
+                        <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required aria-label="Dein Einmalcode, um den Zugang von @b.Name zurückzusetzen"></label>
+                        <button>Zugang zurücksetzen</button>
+                        @if (b.Id != Model.Ich) {
+                            <a class="knopf gefahr" href="/loeschen/betreuer/@b.Id">Löschen</a>
+                        }
+                    </form>
+                </li>
+            }
+        </ul>
+        <p class="leise">Zeiten, Uhr, Termine und Verlauf gehören dem Betreuer, der angemeldet ist. Unter der E-Mail-Adresse landen seine Zeiten in workDiary. „Zugang zurücksetzen“ vergibt ein neues Kennwort und ein neues Geheimnis und beendet alle Sitzungen des Betreuers, etwa nach einem verlorenen Handy. Dich selbst kannst du nicht löschen.</p>
+    </section>
+    <section class="karte">
+        <h2>Betreuer anlegen</h2>
+        <form method="post" asp-page-handler="Anlegen" class="reihe">
+            <label class="breit">Name <input name="name" value="@Model.Name" maxlength="@Grenzen.Name" required></label>
+            <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
+            <button>Anlegen</button>
+        </form>
+        <p class="leise">Ein Betreuer sieht alle Meldungen aller Kunden. Deshalb fragt die Seite nach dem Einmalcode aus deiner Authenticator-App. Kennwort und Geheimnis des neuen Betreuers erscheinen danach genau einmal: gib sie ihm auf sicherem Weg weiter.</p>
+    </section>
+</div>

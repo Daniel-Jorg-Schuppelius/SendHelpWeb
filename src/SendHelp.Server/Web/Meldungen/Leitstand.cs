@@ -81,7 +81,7 @@ public sealed class Leitstand(Meldungen meldungen, Kunden kunden, Zeiten zeiten,
         var zeigtHeute = liste == "heute" || id is not null && !offene.Exists(z => z.Meldung.Id == id) && heute.Exists(z => z.Meldung.Id == id);
         var einzeln = (id ?? (zeigtHeute ? heute : offene).FirstOrDefault()?.Meldung.Id) is { } gewaehlt ? Einzeln(gewaehlt, reiter, betreuer) : null;
         return id is not null && einzeln is null ? null
-            : new Leitstandansicht(offene, heute, zeigtHeute, [.. termine.Anstehend(bis).Where(t => ansicht.Terminstand(t).Art is not null)], einzeln, id is null);
+            : new Leitstandansicht(offene, heute, zeigtHeute, [.. termine.Anstehend(bis, betreuer).Where(t => ansicht.Terminstand(t).Art is not null)], einzeln, id is null);
     }
 
     private Einzelansicht? Einzeln(Guid id, string? reiter, long betreuer) {
