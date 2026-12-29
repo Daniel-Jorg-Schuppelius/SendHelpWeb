@@ -322,13 +322,20 @@ public sealed class LoeschTests : IDisposable {
     [InlineData("PRAGMA user_version = 11")]
     [InlineData("PRAGMA user_version = 12")]
     [InlineData("PRAGMA user_version = 13")]
+    [InlineData("PRAGMA user_version = 14")]
     public async Task BestehendeDatenbankWirdErweitertUndBehaeltIhreMeldungen(string zurueck) {
         var code = _dienst.Kundencodes.KundeAnlegen("Muster");
         var id = await Melden(await _dienst.Arbeitsplatz(code));
         var datenbank = _dienst.Services.GetRequiredService<Datenbank>();
         using (var db = datenbank.Oeffnen()) {
             var stand = int.Parse(zurueck[(zurueck.LastIndexOf('=') + 1)..], System.Globalization.CultureInfo.InvariantCulture);
-            db.Ausfuehren("ALTER TABLE arbeitsplaetze DROP COLUMN version");
+            db.Ausfuehren("""
+                DROP INDEX meldungen_offen; DROP INDEX meldungen_eingang; DROP INDEX meldungen_status_um; DROP INDEX meldungen_diagnose;
+                ALTER TABLE meldungen DROP COLUMN kurz;
+                """);
+            if (stand < 14) {
+                db.Ausfuehren("ALTER TABLE arbeitsplaetze DROP COLUMN version");
+            }
             if (stand < 13) {
                 db.Ausfuehren("""
                     DROP INDEX termine_serie; ALTER TABLE termine DROP COLUMN serie_id; ALTER TABLE termine DROP COLUMN serie_nr;
@@ -364,6 +371,9 @@ public sealed class LoeschTests : IDisposable {
         }
         _ = new Datenbank(_dienst.Datenbankpfad);
         Assert.NotNull(Meldungen.Einzelheiten(id));
+        using (var db = datenbank.Oeffnen()) { // Die Kurzfassung der Diagnose entsteht auch für Meldungen von früher.
+            Assert.Equal("""{"gruppen":[]}""", db.Wert<string>("SELECT kurz FROM meldungen WHERE id = $id", ("$id", id.ToString())));
+        }
         (await _dienst.Arbeitsplatz(code, "PC-SPAETER")).Dispose(); // Ein schon verteilter Code gilt weiter.
         Assert.True(Meldungen.NotizSetzen(id, "Notiz"));
         Assert.True(_dienst.Services.GetRequiredService<Uhren>().Starten(id));

@@ -248,6 +248,15 @@ public sealed class Datenbank {
         """,
         // Welche Version von GetHelp der Benutzer zuletzt hatte. Bis 0.11 meldete der Client sie nicht.
         "ALTER TABLE arbeitsplaetze ADD COLUMN version TEXT",
+        // Listen lasen bisher die ganze Tabelle samt Diagnosen. kurz ist der kleine Teil der Diagnose, den sie brauchen,
+        // und verschwindet immer zusammen mit ihr.
+        """
+        ALTER TABLE meldungen ADD COLUMN kurz TEXT;
+        CREATE INDEX meldungen_offen ON meldungen(status, status_um) WHERE status <> 'Erledigt';
+        CREATE INDEX meldungen_eingang ON meldungen(eingegangen_um);
+        CREATE INDEX meldungen_status_um ON meldungen(status_um);
+        CREATE INDEX meldungen_diagnose ON meldungen(arbeitsplatz_id, eingegangen_um) WHERE diagnose IS NOT NULL;
+        """,
     ];
 
     private readonly string _verbindung;
@@ -285,6 +294,12 @@ public sealed class Datenbank {
         }
         foreach (var schritt in Schritte.Skip(fassung)) {
             db.Ausfuehren(schritt);
+        }
+        if (fassung < Schritte.Length) {
+            // Bestände aus der Zeit vor der Spalte. In SQL geht das nicht, denn die Diagnose ist fremdes JSON.
+            foreach (var (id, diagnose) in db.Zeilen("SELECT id, diagnose FROM meldungen WHERE diagnose IS NOT NULL AND kurz IS NULL", z => (z.GetString(0), z.GetString(1)))) {
+                db.Ausfuehren("UPDATE meldungen SET kurz = $kurz WHERE id = $id", ("$id", id), ("$kurz", Fernwartung.Kurz(diagnose)));
+            }
         }
         db.Ausfuehren($"PRAGMA user_version = {Schritte.Length}");
         tx.Commit();

@@ -82,7 +82,7 @@ public sealed class Loeschung(Datenbank datenbank, Loeschfristen fristen, Zugrif
                     (SELECT id FROM meldungen WHERE status = 'Erledigt' OR eingegangen_um <= $hoechstens)
                 """, Vor("$hoechstens", fristen.BildHoechstens));
             var diagnosen = db.Ausfuehren($"""
-                UPDATE meldungen SET diagnose = NULL WHERE diagnose IS NOT NULL AND ({erledigtVor} $diagnose OR eingegangen_um <= $hoechstens)
+                UPDATE meldungen SET diagnose = NULL, kurz = NULL WHERE diagnose IS NOT NULL AND ({erledigtVor} $diagnose OR eingegangen_um <= $hoechstens)
                 """, Vor("$diagnose", fristen.Diagnose), Vor("$hoechstens", fristen.DiagnoseHoechstens));
             var meldungen = MeldungenEntfernen(db, jetzt, "status_um <= $meldung", Vor("$meldung", fristen.Meldung));
             var plaetze = db.Ausfuehren("""

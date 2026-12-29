@@ -17,7 +17,7 @@ public sealed class Rahmenbau(Live live, Meldungen meldungen, Uhren uhren, Termi
         var neue = kurz.Where(o => o.Neu).Select(o => $"{o.Id:N}{(o.Dringend ? "!" : "")}")
             .Concat(kurz.Where(o => o.Antwort > 0).Select(o => $"antwort{o.Id:N}.{o.Antwort}"))
             .Concat(termine.Gleich().Select(t => $"termin{t}"));
-        return new Rahmen(marke, kurz.Count, kunden.Computeruebersicht().Count(c => c.Daten.Auffaellig.Count > 0), string.Join(' ', neue), uhren.Laufende(), Hinweise());
+        return new Rahmen(marke, kurz.Count, kunden.AuffaelligeComputer(), string.Join(' ', neue), uhren.Laufende(), Hinweise());
     }
 
     /// <summary>Alles, worauf gerade jemand wartet, und was am Dienst selbst nicht stimmt. Ohne den Text der Meldung, der steht im Leitstand.</summary>
