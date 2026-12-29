@@ -6,9 +6,10 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 namespace SendHelp.Server.Web;
 
 public sealed class VerwaltungModel(
-    Empfaengerzugaenge empfaenger, Anmeldung anmeldung, Betrieb betrieb, Alarmspeicher speicher, Bestaetigung bestaetigung, ITelefon telefon, IMailversand mail) : PageModel {
+    Empfaengerzugaenge empfaenger, Anbindungen anbindungen, Anmeldung anmeldung, Betrieb betrieb, Alarmspeicher speicher, Bestaetigung bestaetigung, ITelefon telefon, IMailversand mail) : PageModel {
     public IReadOnlyList<EmpfaengerZeile> Empfaenger { get; private set; } = [];
     public IReadOnlyList<Betreuerkonto> Betreuer { get; private set; } = [];
+    public IReadOnlyList<AnbindungZeile> Anbindungen { get; private set; } = [];
     public IReadOnlyList<Betriebspunkt> Punkte { get; private set; } = [];
     public bool AnrufMoeglich => telefon.Eingerichtet;
     public bool MailMoeglich => mail.Eingerichtet;
@@ -22,6 +23,7 @@ public sealed class VerwaltungModel(
         Getestet = getestet;
         Empfaenger = empfaenger.Liste();
         Betreuer = anmeldung.Liste();
+        Anbindungen = anbindungen.Liste();
         Punkte = betrieb.Pruefen();
     }
 
@@ -44,20 +46,28 @@ public sealed class VerwaltungModel(
         return RedirectToPage();
     }
 
-    /// <summary>Für wen zählt, was an diesem Empfänger erledigt wird.</summary>
-    public IActionResult OnPostZuordnen(long id, long? betreuer) {
-        empfaenger.Zuordnen(id, betreuer);
+    public IActionResult OnPostAnbindung(string? name, string? code) {
+        name = name?.Trim() ?? "";
+        // Eine Anbindung liest dauerhaft Zeiten und Kunden und ändert Stammdaten, auch nach dem Ende der Sitzung.
+        if (name.Length is 0 or > Grenzen.Name) {
+            Fehler = "Bitte einen Namen angeben.";
+        } else if (anbindungen.Liste().Exists(a => a.Name == name)) {
+            Fehler = $"Die Anbindung „{name}“ gibt es schon.";
+        } else if ((Fehler = bestaetigung.Fehler(HttpContext, code)) is null) {
+            Neu = new Einmalig($"Schlüssel für {name}", anbindungen.Anlegen(name), "Er wird nur jetzt angezeigt. Trag ihn im anderen Programm ein, etwa im Plugin von workDiary.");
+        }
+        OnGet(null);
+        return Page();
+    }
+
+    public IActionResult OnPostAnbindungSperren(long id, bool sperren) {
+        anbindungen.Sperren(id, sperren);
         return RedirectToPage();
     }
 
-    public IActionResult OnPostMail(long id, string? mail) {
-        mail = mail?.Trim() ?? "";
-        if (mail.Length > 0 && !Mailadresse.Gueltig(mail)) {
-            Fehler = "Die E-Mail-Adresse stimmt nicht.";
-            OnGet(null);
-            return Page();
-        }
-        anmeldung.MailSetzen(id, mail);
+    /// <summary>Für wen zählt, was an diesem Empfänger erledigt wird.</summary>
+    public IActionResult OnPostZuordnen(long id, long? betreuer) {
+        empfaenger.Zuordnen(id, betreuer);
         return RedirectToPage();
     }
 

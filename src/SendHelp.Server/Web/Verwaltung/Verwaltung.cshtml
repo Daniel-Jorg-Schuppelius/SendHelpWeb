@@ -70,23 +70,37 @@
         <p class="leise">Ein Empfänger kann dauerhaft alle Meldungen lesen. Deshalb fragt die Seite nach dem Einmalcode aus deiner Authenticator-App.</p>
     </section>
     <section class="karte">
-        <h2>Betreuer</h2>
+        <h2>Anbindungen</h2>
+        @if (Model.Anbindungen.Count == 0) {
+            <p class="leer">Noch kein anderes Programm angebunden.</p>
+        }
         <ul class="zeilen">
-            @foreach (var b in Model.Betreuer) {
-                <li>
-                    <form method="post" asp-page-handler="Mail" class="reihe">
-                        <input type="hidden" name="id" value="@b.Id">
-                        <label class="breit">@b.Name, E-Mail-Adresse in workDiary <input type="email" name="mail" value="@b.Mail" maxlength="@Grenzen.Mail"></label>
-                        <button>Speichern</button>
-                    </form>
+            @foreach (var a in Model.Anbindungen) {
+                <li class="@(a.Gesperrt ? "gesperrt" : null)">
+                    <div><b>@a.Name</b> @if (a.Gesperrt) {<span class="marke">Gesperrt</span>}
+                        <small>@(a.ZuletztUm is { } um ? $"Zuletzt abgeholt {Ansicht.Zeit(um)}" : "Hat noch nie abgeholt")</small></div>
+                    <div class="knoepfe">
+                        <form method="post" asp-page-handler="AnbindungSperren">
+                            <input type="hidden" name="id" value="@a.Id">
+                            <button name="sperren" value="@(a.Gesperrt ? "false" : "true")">@(a.Gesperrt ? "Freigeben" : "Sperren")</button>
+                        </form>
+                        <a class="knopf gefahr" href="/loeschen/anbindung/@a.Id">Löschen</a>
+                    </div>
                 </li>
             }
         </ul>
-        <p class="leise">Zeiten, Uhr und Verlauf gehören dem Betreuer, der angemeldet ist. Unter der E-Mail-Adresse landen seine Zeiten in workDiary. Weitere Betreuer legt auf dem Server <kbd>verwalten betreuer-anlegen</kbd> an.</p>
+        <h3>Programm anbinden</h3>
+        <form method="post" asp-page-handler="Anbindung" class="reihe">
+            <label class="breit">Name <input name="name" maxlength="@Grenzen.Name" placeholder="workDiary" required></label>
+            <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
+            <button>Anbinden</button>
+        </form>
+        <p class="leise">Ein angebundenes Programm holt Zeiten, Kunden, Betreuer und Verweise auf Meldungen ab und schreibt Stammdaten der Kunden zurück. Meldungstext, Notiz, Diagnose und Bild bekommt es nie.</p>
     </section>
     <section class="karte">
         <h2>Einstellungen und Protokoll</h2>
         <ul class="zeilen">
+            <li><div><b>Betreuer</b><small>Zugänge zur Webübersicht anlegen, ändern, zurücksetzen und löschen</small></div><a class="knopf" href="/betreuer">Öffnen</a></li>
             <li><div><b>Servicezeiten</b><small>Wann du da bist, Feiertage und Urlaub</small></div><a class="knopf" href="/servicezeiten">Öffnen</a></li>
             <li><div><b>Textbausteine</b><small>Antworten und Lösungen, die du oft brauchst</small></div><a class="knopf" href="/bausteine">Öffnen</a></li>
             <li><div><b>Zugriffe</b><small>Von welchen Adressen der Dienst aufgerufen wurde</small></div><a class="knopf" href="/zugriffe">Öffnen</a></li>

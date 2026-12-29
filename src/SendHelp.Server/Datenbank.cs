@@ -279,6 +279,69 @@ public sealed class Datenbank {
         UPDATE empfaenger SET betreuer_id = (SELECT MIN(id) FROM betreuer) WHERE (SELECT COUNT(*) FROM betreuer) = 1;
         UPDATE betreuer SET mail = (SELECT wert FROM einstellungen WHERE name = 'workdiary_mail' AND wert <> '') WHERE (SELECT COUNT(*) FROM betreuer) = 1;
         """,
+        // Anbindung fremder Programme, zuerst workDiary. Jede Änderung an einer Zeit bekommt einen Stand, und gelöschte Zeiten
+        // merkt sich der Dienst: So übersieht ein Abruf "alles seit Stand N" nichts. Der Zähler ist ein eigener, damit eine
+        // geänderte Zeit nicht wie eine neue Meldung aussieht.
+        """
+        CREATE TABLE anbindungen (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE,
+            schluessel_hash TEXT NOT NULL UNIQUE,
+            zuletzt_um INTEGER,
+            gesperrt INTEGER NOT NULL DEFAULT 0
+        );
+        ALTER TABLE zaehler ADD COLUMN zeiten INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE zeiten ADD COLUMN stand INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE zeiten ADD COLUMN uebernommen_um INTEGER;
+        UPDATE zeiten SET stand = id;
+        UPDATE zaehler SET zeiten = COALESCE((SELECT MAX(stand) FROM zeiten), 0);
+        CREATE INDEX zeiten_stand ON zeiten(stand);
+        CREATE INDEX zeiten_kennung ON zeiten(kennung);
+        CREATE TABLE zeiten_entfernt (stand INTEGER PRIMARY KEY, kennung TEXT NOT NULL, um INTEGER NOT NULL);
+        ALTER TABLE kunden ADD COLUMN fremd_id TEXT;
+        CREATE UNIQUE INDEX kunden_fremd ON kunden(fremd_id) WHERE fremd_id IS NOT NULL;
+        """,
+        // Termine gehören einem Betreuer und bekommen wie die Zeiten Kennung, Stand und Löschhinweise. Das erledigen hier
+        // Auslöser in der Datenbank: Reihen ändern und löschen viele Termine auf einmal, und jeder braucht seinen eigenen Stand.
+        // Termine aus angebundenen Programmen stehen für sich, denn ändern darf sie nur, wer sie angelegt hat.
+        """
+        ALTER TABLE termine ADD COLUMN betreuer_id INTEGER REFERENCES betreuer(id) ON DELETE SET NULL;
+        ALTER TABLE serien ADD COLUMN betreuer_id INTEGER REFERENCES betreuer(id) ON DELETE SET NULL;
+        UPDATE termine SET betreuer_id = (SELECT MIN(id) FROM betreuer) WHERE (SELECT COUNT(*) FROM betreuer) = 1;
+        UPDATE serien SET betreuer_id = (SELECT MIN(id) FROM betreuer) WHERE (SELECT COUNT(*) FROM betreuer) = 1;
+        ALTER TABLE zaehler ADD COLUMN termine INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE termine ADD COLUMN stand INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE termine ADD COLUMN kennung TEXT;
+        UPDATE termine SET stand = id, kennung = lower(hex(randomblob(8)));
+        UPDATE zaehler SET termine = COALESCE((SELECT MAX(stand) FROM termine), 0);
+        CREATE INDEX termine_stand ON termine(stand);
+        CREATE TABLE termine_entfernt (stand INTEGER PRIMARY KEY, kennung TEXT NOT NULL, um INTEGER NOT NULL);
+        CREATE TRIGGER termine_neu AFTER INSERT ON termine BEGIN
+            UPDATE zaehler SET termine = termine + 1;
+            UPDATE termine SET stand = (SELECT termine FROM zaehler), kennung = lower(hex(randomblob(8))) WHERE id = NEW.id;
+        END;
+        CREATE TRIGGER termine_anders AFTER UPDATE ON termine WHEN NEW.stand = OLD.stand BEGIN
+            UPDATE zaehler SET termine = termine + 1;
+            UPDATE termine SET stand = (SELECT termine FROM zaehler) WHERE id = NEW.id;
+        END;
+        CREATE TRIGGER termine_weg AFTER DELETE ON termine BEGIN
+            UPDATE zaehler SET termine = termine + 1;
+            INSERT INTO termine_entfernt (stand, kennung, um) SELECT termine, OLD.kennung, CAST(strftime('%s', 'now') AS INTEGER) * 1000 FROM zaehler;
+        END;
+        CREATE TABLE fremdtermine (
+            id INTEGER PRIMARY KEY,
+            anbindung_id INTEGER NOT NULL REFERENCES anbindungen(id) ON DELETE CASCADE,
+            fremd_id TEXT NOT NULL,
+            betreuer_id INTEGER REFERENCES betreuer(id) ON DELETE SET NULL,
+            kunde_id INTEGER REFERENCES kunden(id) ON DELETE SET NULL,
+            beginn INTEGER NOT NULL,
+            minuten INTEGER NOT NULL,
+            titel TEXT,
+            adresse TEXT,
+            UNIQUE (anbindung_id, fremd_id)
+        );
+        CREATE INDEX fremdtermine_beginn ON fremdtermine(beginn);
+        """,
     ];
 
     private readonly string _verbindung;

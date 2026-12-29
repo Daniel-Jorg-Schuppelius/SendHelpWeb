@@ -324,6 +324,8 @@ public sealed class LoeschTests : IDisposable {
     [InlineData("PRAGMA user_version = 13")]
     [InlineData("PRAGMA user_version = 14")]
     [InlineData("PRAGMA user_version = 15")]
+    [InlineData("PRAGMA user_version = 16")]
+    [InlineData("PRAGMA user_version = 17")]
     public async Task BestehendeDatenbankWirdErweitertUndBehaeltIhreMeldungen(string zurueck) {
         var code = _dienst.Kundencodes.KundeAnlegen("Muster");
         var id = await Melden(await _dienst.Arbeitsplatz(code));
@@ -331,14 +333,28 @@ public sealed class LoeschTests : IDisposable {
         _dienst.Services.GetRequiredService<Anmeldung>().Anlegen("Daniel");
         using (var db = datenbank.Oeffnen()) {
             var stand = int.Parse(zurueck[(zurueck.LastIndexOf('=') + 1)..], System.Globalization.CultureInfo.InvariantCulture);
-            // Vor den Betreuern an Zeiten, Verlauf, Empfängern und Uhren lief eine Uhr für alle.
+            // Vor den Terminen mit Betreuer, Kennung und Stand und denen aus angebundenen Programmen.
             db.Ausfuehren("""
-                DROP TABLE uhren;
-                CREATE TABLE uhren (meldung_id TEXT PRIMARY KEY REFERENCES meldungen(id) ON DELETE CASCADE, seit INTEGER, summe INTEGER NOT NULL);
-                INSERT INTO uhren VALUES ($id, NULL, 600000);
-                ALTER TABLE betreuer DROP COLUMN mail; ALTER TABLE zeiten DROP COLUMN betreuer_id;
-                ALTER TABLE verlauf DROP COLUMN betreuer_id; ALTER TABLE empfaenger DROP COLUMN betreuer_id;
-                """, ("$id", id.ToString()));
+                DROP TRIGGER termine_neu; DROP TRIGGER termine_anders; DROP TRIGGER termine_weg; DROP TABLE termine_entfernt; DROP TABLE fremdtermine;
+                DROP INDEX termine_stand; ALTER TABLE termine DROP COLUMN betreuer_id; ALTER TABLE termine DROP COLUMN stand;
+                ALTER TABLE termine DROP COLUMN kennung; ALTER TABLE serien DROP COLUMN betreuer_id; ALTER TABLE zaehler DROP COLUMN termine;
+                """);
+            if (stand < 17) { // Vor der Anbindung fremder Programme hatten Zeiten keinen Stand.
+                db.Ausfuehren("""
+                DROP TABLE anbindungen; DROP TABLE zeiten_entfernt; DROP INDEX zeiten_stand; DROP INDEX zeiten_kennung; DROP INDEX kunden_fremd;
+                ALTER TABLE zeiten DROP COLUMN stand; ALTER TABLE zeiten DROP COLUMN uebernommen_um;
+                ALTER TABLE zaehler DROP COLUMN zeiten; ALTER TABLE kunden DROP COLUMN fremd_id;
+                """);
+            }
+            if (stand < 16) { // Vor den Betreuern an Zeiten, Verlauf, Empfängern und Uhren lief eine Uhr für alle.
+                db.Ausfuehren("""
+                    DROP TABLE uhren;
+                    CREATE TABLE uhren (meldung_id TEXT PRIMARY KEY REFERENCES meldungen(id) ON DELETE CASCADE, seit INTEGER, summe INTEGER NOT NULL);
+                    INSERT INTO uhren VALUES ($id, NULL, 600000);
+                    ALTER TABLE betreuer DROP COLUMN mail; ALTER TABLE zeiten DROP COLUMN betreuer_id;
+                    ALTER TABLE verlauf DROP COLUMN betreuer_id; ALTER TABLE empfaenger DROP COLUMN betreuer_id;
+                    """, ("$id", id.ToString()));
+            }
             if (stand < 15) {
                 db.Ausfuehren("""
                     DROP INDEX meldungen_offen; DROP INDEX meldungen_eingang; DROP INDEX meldungen_status_um; DROP INDEX meldungen_diagnose;
@@ -388,7 +404,7 @@ public sealed class LoeschTests : IDisposable {
         }
         (await _dienst.Arbeitsplatz(code, "PC-SPAETER")).Dispose(); // Ein schon verteilter Code gilt weiter.
         Assert.True(Meldungen.NotizSetzen(id, "Notiz"));
-        if (!zurueck.Contains("DROP TABLE uhren", StringComparison.Ordinal)) { // Die eine Uhr von früher gehört jetzt dem einzigen Betreuer.
+        if (!zurueck.Contains("DROP TABLE uhren", StringComparison.Ordinal) && !zurueck.EndsWith("= 16", StringComparison.Ordinal) && !zurueck.EndsWith("= 17", StringComparison.Ordinal)) { // Die eine Uhr von früher gehört jetzt dem einzigen Betreuer.
             Assert.Equal(10, _dienst.Services.GetRequiredService<Uhren>().Stand(id, 1)!.Minuten);
         }
         Assert.True(_dienst.Services.GetRequiredService<Uhren>().Starten(id, 1));
@@ -402,7 +418,15 @@ public sealed class LoeschTests : IDisposable {
         var zeiten = _dienst.Services.GetRequiredService<Zeiten>().NichtAbgerechnet();
         var erwartet = zurueck.Contains("DROP TABLE zeiten", StringComparison.Ordinal) ? 0 : 2; // Die ältesten kannten noch keine.
         Assert.Equal((erwartet, erwartet), (zeiten.Count, zeiten.Select(z => z.Kennung).Distinct().Count())); // Auch alte Zeiten bekommen eine eigene.
-        Assert.All(zeiten, z => Assert.Equal("Daniel", z.Betreuer)); // Dem einzigen Betreuer gehört alles von früher.
+        if (!zurueck.EndsWith("= 16", StringComparison.Ordinal) && !zurueck.EndsWith("= 17", StringComparison.Ordinal)) {
+            Assert.All(zeiten, z => Assert.Equal("Daniel", z.Betreuer)); // Dem einzigen Betreuer gehört alles von früher.
+        }
+        if (!zurueck.EndsWith("= 17", StringComparison.Ordinal)) {
+            var abruf = _dienst.Services.GetRequiredService<Zeiten>().Seit(0); // Jede alte Zeit hat einen eigenen Stand, der Zähler steht dahinter.
+            Assert.Equal((erwartet, erwartet, erwartet), (abruf.Zeiten.Count, abruf.Zeiten.Select(z => z.Stand).Distinct().Count(), (int)abruf.Stand));
+        }
+        var termin = Assert.Single(_dienst.Services.GetRequiredService<Termine>().Seit(0, null).Termine); // Der eben angelegte hat Kennung und Stand.
+        Assert.True(termin is { Kennung.Length: 16, Stand: > 0, Geloescht: false });
         _dienst.Services.GetRequiredService<Serien>().Beginnen(1, Takt.Monat, true, null);
         Assert.NotNull(_dienst.Services.GetRequiredService<Serien>().Lesen(1));
         Assert.NotNull(_dienst.Zugangsloeschung.KundeLoeschen("Neuer Name"));

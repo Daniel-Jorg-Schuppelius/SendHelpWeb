@@ -5,7 +5,7 @@ namespace SendHelp.Server.Web;
 
 /// <summary>Eine Seite für alles Endgültige: zeigt, was wegfällt, und verlangt den Einmalcode.</summary>
 public sealed class LoeschenModel(
-    Kunden kunden, Geraete geraete, Arbeitsplaetze arbeitsplaetze, Empfaengerzugaenge empfaenger, Zugangsloeschung loeschung, Bestaetigung bestaetigung) : PageModel {
+    Kunden kunden, Geraete geraete, Arbeitsplaetze arbeitsplaetze, Empfaengerzugaenge empfaenger, Anbindungen anbindungen, Anmeldung anmeldung, Zugangsloeschung loeschung, Bestaetigung bestaetigung) : PageModel {
     public string Titel { get; private set; } = "";
     public string Name { get; private set; } = "";
     public IReadOnlyList<string> Folgen { get; private set; } = [];
@@ -31,6 +31,12 @@ public sealed class LoeschenModel(
                 break;
             case "pc":
                 loeschung.GeraetLoeschen(id);
+                break;
+            case "anbindung":
+                anbindungen.Loeschen(id);
+                break;
+            case "betreuer":
+                anmeldung.Loeschen(id);
                 break;
             default:
                 empfaenger.Loeschen(id);
@@ -66,6 +72,16 @@ public sealed class LoeschenModel(
             case "empfaenger" when empfaenger.Liste().Find(e => e.Id == id) is { } e:
                 (Titel, Name, Zurueck) = ("Empfänger löschen", e.Name, "/verwaltung");
                 Folgen = ["Der Schlüssel gilt sofort nicht mehr.", "Meldungen kommen an diesem PC nicht mehr an."];
+                return true;
+            // Sich selbst löscht niemand: Sonst wäre der letzte Zugang mit einem Klick weg.
+            case "betreuer" when id != User.Betreuer() && anmeldung.Lesen(id) is { } b:
+                (Titel, Name, Zurueck) = ("Betreuer löschen", b.Name, "/betreuer");
+                Folgen = ["Er kann sich sofort nicht mehr anmelden, laufende Sitzungen enden.", "Seine laufenden Uhren verschwinden.",
+                    "Seine Zeiten, Termine und Schritte im Verlauf bleiben, stehen aber bei niemandem mehr.", "Empfänger, die für ihn zählten, sind niemandem mehr zugeordnet."];
+                return true;
+            case "anbindung" when anbindungen.Liste().Find(a => a.Id == id) is { } a:
+                (Titel, Name, Zurueck) = ("Anbindung löschen", a.Name, "/verwaltung");
+                Folgen = ["Der Schlüssel gilt sofort nicht mehr.", "Was das andere Programm schon abgeholt hat, bleibt dort."];
                 return true;
             default:
                 return false;

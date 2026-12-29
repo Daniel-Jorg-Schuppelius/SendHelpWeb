@@ -12,7 +12,7 @@ public sealed record Tagespunkt(DateTime Um, string Was, string Kunde, string? W
 
 /// <summary>Die Startseite: was jetzt dran ist, was heute noch kommt und ob alles läuft.</summary>
 public sealed class StartModel(
-    Meldungen meldungen, Termine termine, Kunden kunden, Zeiten zeiten, Statistik statistik, Betrieb betrieb, Servicezeiten service, Ansicht ansicht) : PageModel {
+    Meldungen meldungen, Termine termine, Fremdtermine fremde, Kunden kunden, Zeiten zeiten, Statistik statistik, Betrieb betrieb, Servicezeiten service, Ansicht ansicht) : PageModel {
     public const int AufgabenHoechstens = 6;
     private const int ComputerHoechstens = 4;
 
@@ -42,9 +42,13 @@ public sealed class StartModel(
         var rueckrufe = Offene.Where(z => z.Meldung is { Status: MeldungsStatus.Rueckruf, RueckrufUm: { } um } && um < bis).ToList();
         (Rueckrufe, Ueberfaellige) = (rueckrufe.Count, rueckrufe.Count(z => ansicht.Ueberfaellig(z.Meldung)));
 
-        var anstehend = termine.Anstehend(bis);
-        var heute = termine.Zwischen(von, bis).UnionBy(anstehend.Where(t => t.Beginn < bis), t => t.Id);
-        Tag = [.. heute.Select(TerminZu).Concat(rueckrufe.Select(RueckrufZu)).OrderBy(p => p.Um)];
+        // Der eigene Tag: Termine anderer Betreuer stehen in der Wochenansicht.
+        var ich = User.Betreuer();
+        var anstehend = termine.Anstehend(bis, ich);
+        var heute = termine.Zwischen(von, bis).Where(t => t.BetreuerId is null || t.BetreuerId == ich).UnionBy(anstehend.Where(t => t.Beginn < bis), t => t.Id);
+        var andere = fremde.Zwischen(von, bis).Where(f => f.BetreuerId is null || f.BetreuerId == ich)
+            .Select(f => new Tagespunkt(f.Beginn, f.Quelle, f.Kunde ?? "", f.Titel, null, "", f.Adresse ?? "/termine"));
+        Tag = [.. heute.Select(TerminZu).Concat(rueckrufe.Select(RueckrufZu)).Concat(andere).OrderBy(p => p.Um)];
         NaechsterTermin = anstehend.Find(t => t.Beginn >= bis);
 
         Computer = [.. kunden.Computeruebersicht().Where(c => c.Daten.Auffaellig.Count > 0).Take(ComputerHoechstens)];
