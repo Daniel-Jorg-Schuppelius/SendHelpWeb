@@ -46,12 +46,44 @@
                         <a class="knopf gefahr" href="/loeschen/pc/@p.Id">PC löschen</a>
                     </div>
                     <partial name="_Benutzer" model="Model.Computer.Where(c => c.GeraetId == p.Id)" />
+                    @if (Model.Andere.Count > 0) {
+                        <details>
+                            <summary>Gehört zu einem anderen Kunden</summary>
+                            <form method="post" asp-page-handler="PcUmhaengen" class="reihe">
+                                <input type="hidden" name="pc" value="@p.Id">
+                                <label class="breit">Richtiger Kunde
+                                    <select name="ziel" required>
+                                        <option value="">Bitte wählen</option>
+                                        @foreach (var a in Model.Andere) {<option value="@a.Id">@a.Name</option>}
+                                    </select>
+                                </label>
+                                <button>Umhängen</button>
+                            </form>
+                            <p class="leise">Der PC wandert mit allen Benutzern, ihren Meldungen, deren Terminen und den noch nicht abgerechneten Zeiten. GetHelp bleibt darauf angemeldet.</p>
+                        </details>
+                    }
                 </li>
             }
             @foreach (var ohne in Model.Computer.Where(c => c.GeraetId is null).GroupBy(c => c.Rechner, StringComparer.OrdinalIgnoreCase)) {
                 <li>
                     <div><b>@ohne.First().Rechner</b><small>Früher angemeldet, noch ohne eigenen PC-Zugang</small></div>
                     <partial name="_Benutzer" model="ohne" />
+                    @if (Model.Andere.Count > 0) {
+                        <details>
+                            <summary>Gehört zu einem anderen Kunden</summary>
+                            <form method="post" asp-page-handler="Umhaengen" class="reihe">
+                                @foreach (var c in ohne) {<input type="hidden" name="platz" value="@c.Id">}
+                                <label class="breit">Richtiger Kunde
+                                    <select name="ziel" required>
+                                        <option value="">Bitte wählen</option>
+                                        @foreach (var a in Model.Andere) {<option value="@a.Id">@a.Name</option>}
+                                    </select>
+                                </label>
+                                <button>Umhängen</button>
+                            </form>
+                            <p class="leise">Der PC wandert mit allen Benutzern, ihren Meldungen, deren Terminen und den noch nicht abgerechneten Zeiten. GetHelp bleibt darauf angemeldet.</p>
+                        </details>
+                    }
                 </li>
             }
         </ul>
@@ -64,6 +96,21 @@
             <label class="haken"><input type="checkbox" name="nachts" value="true" checked="@k.Nachts"> Auch außerhalb der Servicezeiten anrufen</label>
             <button>Speichern</button>
         </form>
+    </section>
+    <section class="karte">
+        <h2 id="anbindung">Angebundenes Programm</h2>
+        <form method="post" asp-page-handler="Projekt" class="formular">
+            <label>Projekt für die Zeiten <input name="projekt" value="@k.Projekt" maxlength="@KundenGrenzen.Projekt" placeholder="@k.Name"></label>
+            <p class="leise">Nummer oder genauer Name des Projekts in workDiary. Leer geht der Name des Kunden mit.</p>
+            <button>Speichern</button>
+        </form>
+        @if (k.FremdId is not null) {
+            <p>Verknüpft unter der Kennung <b>@k.FremdId</b>. Name, Ansprechpartner, Telefon, E-Mail und Anschrift kommen von dort.</p>
+            <form method="post" asp-page-handler="Loesen"><button>Verknüpfung lösen</button></form>
+            <p class="leise">Danach gehören die Stammdaten wieder SendHelp. Solange der Kunde im anderen Programm noch zugeordnet ist, verknüpft es ihn beim nächsten Abgleich erneut: Lös die Zuordnung also auch dort.</p>
+        } else {
+            <p class="leise">Dieser Kunde ist mit keinem anderen Programm verknüpft.</p>
+        }
     </section>
     <section class="karte">
         <h2>Kunden löschen</h2>

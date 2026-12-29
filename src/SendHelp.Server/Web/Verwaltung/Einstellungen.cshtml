@@ -1,0 +1,134 @@
+@page "/einstellungen"
+@model EinstellungenModel
+@{
+    ViewData["Title"] = "Einstellungen";
+    ViewData["Bereich"] = "verwaltung";
+    var (a, m, f, g) = (Model.Anruf, Model.Mail, Model.Fristen, Model.Grenzen);
+}
+<p class="weg"><a href="/verwaltung">Verwaltung</a></p>
+<div class="kopf"><h1>Einstellungen</h1></div>
+@if (Model.Fehler is not null) {
+    <p class="fehler" role="alert">@Model.Fehler</p>
+}
+@if (Model.Gespeichert is not null) {
+    <p class="gespeichert" role="status">Gespeichert. Es gilt ab sofort.</p>
+}
+<p class="leise">Jede Änderung verlangt einen frischen Einmalcode aus deiner Authenticator-App. Was hier gespeichert ist, geht der Einstellungsdatei vor.</p>
+<div class="nebeneinander">
+    <section class="karte">
+        <h2 id="anruf">Anruf</h2>
+        @if (OperatingSystem.IsWindows()) {
+            <p class="fehler">Unter Windows kann der Dienst nicht anrufen: baresip und die Sprachausgabe gibt es nur für Linux. Hier alarmiert die E-Mail.</p>
+        }
+        <form method="post" asp-page-handler="Anruf" class="formular">
+            <div class="reihe">
+                <label class="breit">SIP-Server <input name="sipServer" value="@a.SipServer" maxlength="100" placeholder="sip.example.org:5060"></label>
+                <label class="breit">Benutzer <input name="benutzer" value="@a.Benutzer" maxlength="100" autocomplete="off"></label>
+            </div>
+            <label>Kennwort <input type="password" name="kennwort" maxlength="100" autocomplete="new-password" placeholder="@(a.Kennwort.Length > 0 ? "Gespeichert, leer lassen zum Behalten" : null)"></label>
+            <label>Nummern, die angerufen werden <input name="nummer" value="@a.Nummer" maxlength="200" placeholder="+4930123456, +491701234567"></label>
+            <p class="leise">Mehrere mit Komma trennen. Nimmt die erste nicht ab, klingelt beim nächsten Versuch fünf Minuten später die nächste. Der Testanruf geht an die erste.</p>
+            <div class="reihe">
+                <label class="breit">Wöchentlicher Testanruf
+                    <select name="testtag">
+                        <option value="">Keiner</option>
+                        @foreach (var t in ServicezeitenModel.Woche) {<option value="@t" selected="@(t == a.Testtag)">@Ansicht.Wochentag(t)</option>}
+                    </select>
+                </label>
+                <label class="breit">Um <input type="time" name="testzeit" value="@Zeiten.Uhrtext(a.Testzeit)" required></label>
+            </div>
+            <div class="reihe">
+                <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
+                <button class="haupt">Speichern</button>
+            </div>
+            <p class="leise">Sind Server, Benutzer und Nummern leer, ruft der Dienst niemanden an. Den Anruf führt das Programm baresip, das auf dem Server installiert sein muss.</p>
+        </form>
+    </section>
+    <section class="karte">
+        <h2 id="mail">E-Mail</h2>
+        <form method="post" asp-page-handler="Mail" class="formular">
+            <label>An <input name="an" value="@m.An" maxlength="400" placeholder="bereitschaft@example.org"></label>
+            <p class="leise">Mehrere Adressen mit Komma trennen. Leer schaltet die E-Mail ab.</p>
+            <label>Absender (freiwillig) <input type="email" name="von" value="@m.Von" maxlength="@Grenzen.Mail"></label>
+            <div class="reihe">
+                <label class="breit">Mailserver <input name="server" value="@m.Server" maxlength="100" required></label>
+                <label>Port <input type="number" name="port" value="@m.Port" min="1" max="65535" required></label>
+            </div>
+            <div class="reihe">
+                <label class="breit">Benutzer (freiwillig) <input name="benutzer" value="@m.Benutzer" maxlength="100" autocomplete="off"></label>
+                <label class="breit">Kennwort <input type="password" name="kennwort" maxlength="200" autocomplete="new-password" placeholder="@(m.Kennwort.Length > 0 ? "Gespeichert, leer lassen zum Behalten" : null)"></label>
+            </div>
+            <label class="haken"><input type="checkbox" name="verschluesselt" value="true" checked="@m.Verschluesselt"> Verschlüsselt übergeben (STARTTLS, meist Port 587)</label>
+            <div class="reihe">
+                <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
+                <button class="haupt">Speichern</button>
+            </div>
+            <p class="leise">Ohne Benutzer übergibt der Dienst unangemeldet, wie an einen Mailserver auf demselben Rechner.</p>
+        </form>
+    </section>
+    <section class="karte">
+        <h2 id="fristen">Löschfristen</h2>
+        <form method="post" asp-page-handler="Fristen" class="formular">
+            <div class="reihe">
+                <label class="breit">Bildschirmfoto, ab Eingang <input type="number" name="bildHoechstens" value="@f.BildHoechstens" min="1" required></label>
+                <label class="breit">Diagnose, ab „Erledigt“ <input type="number" name="diagnose" value="@f.Diagnose" min="1" required></label>
+            </div>
+            <div class="reihe">
+                <label class="breit">Diagnose, ab Eingang <input type="number" name="diagnoseHoechstens" value="@f.DiagnoseHoechstens" min="1" required></label>
+                <label class="breit">Meldung, ab letztem Stand <input type="number" name="meldung" value="@f.Meldung" min="1" required></label>
+            </div>
+            <div class="reihe">
+                <label class="breit">Computer ohne Meldungen, ab letzter Verbindung <input type="number" name="arbeitsplatz" value="@f.Arbeitsplatz" min="1" required></label>
+                <label class="breit">Erfasste Zeit, ab dem Tag der Arbeit <input type="number" name="zeit" value="@f.Zeit" min="1" required></label>
+            </div>
+            <div class="reihe">
+                <label class="breit">Termin, ab Beginn <input type="number" name="termin" value="@f.Termin" min="1" required></label>
+                <label class="breit">Zugriffsprotokoll <input type="number" name="zugriff" value="@f.Zugriff" min="2" required></label>
+            </div>
+            <div class="reihe">
+                <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
+                <button class="haupt">Speichern</button>
+            </div>
+            <p class="leise">Alle Angaben in Tagen. Der Dienst löscht stündlich. Eine kürzere Frist entfernt beim nächsten Lauf alles, was älter ist, und das lässt sich nicht zurückholen.</p>
+        </form>
+    </section>
+    <section class="karte">
+        <h2 id="grenzen">Grenzwerte</h2>
+        <form method="post" asp-page-handler="Grenzen" class="formular">
+            <div class="reihe">
+                <label class="breit">Computer je Kunde <input type="number" name="arbeitsplaetzeJeKunde" value="@g.ArbeitsplaetzeJeKunde" min="1" max="@Betriebseinstellungen.GrenzeHoechstens" required></label>
+                <label class="breit">Meldungen je Computer in zehn Minuten <input type="number" name="alarmeJeArbeitsplatz" value="@g.AlarmeJeArbeitsplatz" min="1" max="@Betriebseinstellungen.GrenzeHoechstens" required></label>
+            </div>
+            <div class="reihe">
+                <label class="breit">Antworten je Computer in zehn Minuten <input type="number" name="antwortenJeArbeitsplatz" value="@g.AntwortenJeArbeitsplatz" min="1" max="@Betriebseinstellungen.GrenzeHoechstens" required></label>
+                <label class="breit">Meldungen je Kunde in zehn Minuten <input type="number" name="alarmeJeKunde" value="@g.AlarmeJeKunde" min="1" max="@Betriebseinstellungen.GrenzeHoechstens" required></label>
+            </div>
+            <label>Registrierungen je Adresse und Minute <input type="number" name="registrierungenJeMinute" value="@g.RegistrierungenJeMinute" min="1" max="@Betriebseinstellungen.GrenzeHoechstens" required></label>
+            <div class="reihe">
+                <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
+                <button class="haupt">Speichern</button>
+            </div>
+            <p class="leise">Sie bremsen einen PC, der Meldungen in Schleife schickt, und das Raten von Kundencodes.</p>
+        </form>
+    </section>
+    <section class="karte">
+        <h2 id="adresse">Adresse der Webübersicht</h2>
+        <form method="post" asp-page-handler="Adresse" class="formular">
+            <label>Adresse <input type="url" name="adresse" value="@Model.Adresse" maxlength="@Betriebseinstellungen.AdresseZeichen" placeholder="https://hilfe.example.org"></label>
+            <div class="reihe">
+                <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
+                <button class="haupt">Speichern</button>
+            </div>
+            <p class="leise">Mit ihr beginnen die Links in Alarmmails und die Verweise, die angebundene Programme abholen. Leer lässt die Links weg.</p>
+        </form>
+    </section>
+    <section class="karte">
+        <h2>Nur in der Einstellungsdatei</h2>
+        <ul class="zeilen">
+            @foreach (var (name, wert) in Model.NurDatei) {
+                <li><div><b>@name</b><small>@wert</small></div></li>
+            }
+        </ul>
+        <p class="leise">Diese Werte liest der Dienst nur beim Start. Welches Programm die Ansage spricht, lässt sich absichtlich nicht über die Webseite ändern.</p>
+    </section>
+</div>

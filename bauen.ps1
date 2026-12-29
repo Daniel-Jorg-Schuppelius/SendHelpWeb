@@ -1,14 +1,18 @@
 #requires -Version 7
 <#
 .SYNOPSIS
-    Baut sendhelp-server-<Version>-linux-x64.tar.gz nach ausgabe. Benötigt nur das .NET 10 SDK.
+    Baut sendhelp-server-<Version>-linux-x64.tar.gz nach ausgabe, mit -Windows stattdessen
+    sendhelp-server-<Version>-win-x64.zip für IIS. Benötigt nur das .NET 10 SDK.
 .PARAMETER Version
     Sonst gilt die Version aus dem Projekt.
 .PARAMETER Ausgabe
     Zielordner.
+.PARAMETER Windows
+    Baut das Paket für Windows mit IIS.
 #>
 param(
     [string]$Version,
+    [switch]$Windows,
     [string]$Ausgabe = (Join-Path $PSScriptRoot 'ausgabe')
 )
 
@@ -20,6 +24,19 @@ if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Ungültige Version '$Version'
 $ausgabe = (New-Item $Ausgabe -ItemType Directory -Force).FullName
 $bau = Join-Path ([IO.Path]::GetTempPath()) "sendhelp-bau-$([guid]::NewGuid().ToString('n'))"
 try {
+    if ($Windows) {
+        dotnet publish $projekt -c Release -r win-x64 --self-contained true `
+            "-p:Version=$Version" -o "$bau\programm" --nologo -v quiet
+        if ($LASTEXITCODE -ne 0) { throw 'Der Dienst ließ sich nicht bauen.' }
+        New-Item "$bau\betrieb" -ItemType Directory | Out-Null
+        Copy-Item (Join-Path $PSScriptRoot 'betrieb\windows\*') "$bau\betrieb"
+        Copy-Item (Join-Path $PSScriptRoot 'LICENSE'), (Join-Path $PSScriptRoot 'README.md') $bau
+        $paket = Join-Path $ausgabe "sendhelp-server-$Version-win-x64.zip"
+        if (Test-Path $paket) { Remove-Item $paket }
+        [IO.Compression.ZipFile]::CreateFromDirectory($bau, $paket)
+        Get-Item $paket | Select-Object FullName, Length
+        return
+    }
     dotnet publish $projekt -c Release -r linux-x64 --self-contained true `
         "-p:Version=$Version" -o "$bau\programm" --nologo -v quiet
     if ($LASTEXITCODE -ne 0) { throw 'Der Dienst ließ sich nicht bauen.' }

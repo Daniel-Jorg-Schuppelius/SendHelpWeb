@@ -29,6 +29,20 @@
                 <label>Beginn (freiwillig) <input name="beginn" type="time" value="@Model.Beginn"></label>
             </div>
             <label>Wofür (freiwillig, steht in der Liste) <input name="wofuer" value="@Model.Wofuer" maxlength="@Zeiten.WofuerZeichen"></label>
+            <div class="reihe">
+                <label class="breit">Kunde
+                    <select name="kunde">
+                        @foreach (var k in Model.Kunden) {<option value="@k.Id" selected="@(k.Id == Model.Kunde)">@k.Name</option>}
+                    </select>
+                </label>
+                <label class="breit">Gearbeitet hat
+                    <select name="wer">
+                        <option value="">Niemand eingetragen</option>
+                        @foreach (var b in Model.Betreuer) {<option value="@b.Id" selected="@(b.Id == Model.Wer)">@b.Name</option>}
+                    </select>
+                </label>
+            </div>
+            @if (z.MeldungId is not null) {<p class="leise">Bei einem anderen Kunden verliert der Eintrag den Bezug zu seiner Meldung.</p>}
             <div class="knoepfe">
                 <button class="haupt">Speichern</button>
                 <a class="knopf" href="@Model.Zurueck">Abbrechen</a>

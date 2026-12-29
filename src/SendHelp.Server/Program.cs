@@ -21,6 +21,8 @@ builder.WebHost.ConfigureKestrel(optionen => {
     // Reicht für Text und Diagnose. Nur der Screenshot darf größer sein und hebt die Grenze selbst an.
     optionen.Limits.MaxRequestBodySize = 256 * 1024;
 });
+// Im IIS nimmt nicht Kestrel die Anfragen an. Dort gilt dieselbe Grenze eigens.
+builder.Services.Configure<IISServerOptions>(optionen => optionen.MaxRequestBodySize = 256 * 1024);
 builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
 
 var grenzwerte = builder.Configuration.GetSection("Grenzwerte").Get<Grenzwerte>() ?? new Grenzwerte();
@@ -69,6 +71,7 @@ if (fristen.Fehler() is { } falsch) {
     throw new InvalidOperationException(falsch); // Lieber nicht starten, als alles sofort oder nie zu löschen.
 }
 builder.Services.AddSingleton(fristen);
+builder.Services.AddSingleton<Betriebseinstellungen>();
 builder.Services.AddSingleton(dienste => new Zugriffsprotokoll(Path.Combine(Path.GetDirectoryName(datenbankpfad)!, "protokoll"),
     fristen, dienste.GetRequiredService<TimeProvider>(), dienste.GetRequiredService<ILogger<Zugriffsprotokoll>>()));
 builder.Services.AddHostedService<Loeschung>();
@@ -112,6 +115,7 @@ builder.Services.Configure<Microsoft.Extensions.WebEncoders.WebEncoderOptions>(o
     o.TextEncoderSettings = new TextEncoderSettings(UnicodeRanges.All));
 
 var app = builder.Build();
+app.Services.GetRequiredService<Betriebseinstellungen>().Laden();
 
 if (args is ["testanruf" or "testmail"]) {
     return await Verwaltung.AlarmTesten(args[0], app.Services.GetRequiredService<ITelefon>(),

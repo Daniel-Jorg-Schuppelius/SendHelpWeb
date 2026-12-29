@@ -31,6 +31,30 @@ public sealed class Anbindungen(Datenbank datenbank, TimeProvider uhr) {
         return schluessel;
     }
 
+    /// <returns>Was nicht stimmt, oder null, wenn die Anbindung jetzt so heißt.</returns>
+    public string? Umbenennen(long id, string? name) {
+        name = name?.Trim() ?? "";
+        if (name.Length is 0 or > Vertrag.Grenzen.Name) {
+            return "Bitte einen Namen angeben.";
+        }
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        if (db.Wert<long>("SELECT COUNT(*) FROM anbindungen WHERE name = $name AND id <> $id", ("$name", name), ("$id", id)) > 0) {
+            return $"Die Anbindung „{name}“ gibt es schon.";
+        }
+        db.Ausfuehren("UPDATE anbindungen SET name = $name WHERE id = $id", ("$name", name), ("$id", id));
+        tx.Commit();
+        return null;
+    }
+
+    /// <summary>Der bisherige Schlüssel gilt sofort nicht mehr. Ihre Fremdtermine und was sie schon abgeholt hat, bleiben.</summary>
+    /// <returns>Der neue Schlüssel, oder null, wenn es die Anbindung nicht gibt.</returns>
+    public string? SchluesselErneuern(long id) {
+        var schluessel = Schluessel.Neu();
+        using var db = datenbank.Oeffnen();
+        return db.Ausfuehren("UPDATE anbindungen SET schluessel_hash = $hash WHERE id = $id", ("$hash", Schluessel.Hash(schluessel)), ("$id", id)) == 1 ? schluessel : null;
+    }
+
     public bool Sperren(long id, bool gesperrt = true) {
         using var db = datenbank.Oeffnen();
         return db.Ausfuehren("UPDATE anbindungen SET gesperrt = $gesperrt WHERE id = $id", ("$id", id), ("$gesperrt", gesperrt ? 1 : 0)) == 1;

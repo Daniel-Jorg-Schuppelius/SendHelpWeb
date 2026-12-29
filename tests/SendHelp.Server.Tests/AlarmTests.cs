@@ -15,8 +15,11 @@ public sealed class AlarmTests : IDisposable {
         public Func<CancellationToken, Task<Anruf>> Verhalten { get; set; } = _ => Task.FromResult(new Anruf(Anrufausgang.OhneAntwort));
         public Anrufausgang Ausgang { set => Verhalten = _ => Task.FromResult(new Anruf(value, "Test")); }
 
-        public Task<Anruf> Anrufen(string ansage, CancellationToken abbruch) {
+        public List<int> Versuche { get; } = [];
+
+        public Task<Anruf> Anrufen(string ansage, CancellationToken abbruch, int versuch = 0) {
             Ansagen.Add(ansage);
+            Versuche.Add(versuch);
             return Verhalten(abbruch);
         }
     }
@@ -63,6 +66,20 @@ public sealed class AlarmTests : IDisposable {
             await _empfaenger.Liste();
         }
         await _alarm.Pruefen();
+    }
+
+    [Fact]
+    public async Task BeiMehrerenNummernIstBeiJedemVersuchDieNaechsteDran() {
+        await Melden();
+        await Nach(Sek(61));
+        await Nach(Min(5));
+        await Nach(Min(5));
+        Assert.Equal(Enumerable.Range(0, 3), _telefon.Versuche);
+
+        var zwei = new Anrufeinstellungen { SipServer = "sip.example.org", Benutzer = "sendhelp", Kennwort = "geheim", Nummer = "+4930111, +49170222" };
+        Assert.Null(zwei.Fehler());
+        Assert.Equal(["+4930111", "+49170222", "+4930111"], Enumerable.Range(0, 3).Select(zwei.NummerBeim));
+        Assert.NotNull(new Anrufeinstellungen { SipServer = "sip.example.org", Benutzer = "sendhelp", Kennwort = "geheim", Nummer = "+4930111, /dial 110" }.Fehler());
     }
 
     private static TimeSpan Sek(int s) => TimeSpan.FromSeconds(s);

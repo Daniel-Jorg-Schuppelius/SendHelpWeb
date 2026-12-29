@@ -50,7 +50,8 @@ npm --prefix stil run bauen
 
 Ein Tag wie `v0.16.0` testet und baut auf GitHub und legt einen Entwurf für das Release an, mit
 `sendhelp-server-<Version>-linux-x64.tar.gz`. Das Tag bestimmt die Version. Schlägt ein Test fehl, entsteht kein Entwurf.
-Unter Actions lässt sich der Ablauf auch von Hand starten, dann entsteht kein Release. Auf dem eigenen PC baut es `./bauen.ps1` nach `ausgabe`.
+Unter Actions lässt sich der Ablauf auch von Hand starten, dann entsteht kein Release. Auf dem eigenen PC baut es `./bauen.ps1` nach `ausgabe`,
+mit `-Windows` das Paket `sendhelp-server-<Version>-win-x64.zip` für IIS.
 
 Die Versionen von SendHelp, SendHelpWeb und GetHelp zählen unabhängig voneinander.
 
@@ -66,7 +67,7 @@ dotnet run --project src/SendHelp.Server -- arbeitsplaetze
 ```
 
 Weitere Befehle: `code-anlegen "Muster GmbH" 1h|1d|1w`, `arbeitsplatz-sperren`, `empfaenger-sperren`, `betreuer-zuruecksetzen`,
-`anbindung-anlegen "workDiary"`.
+`anbindung-anlegen "workDiary"`, `sichern <Ordner> [Anzahl]`.
 Kundencode, Schlüssel und Kennwort werden nur einmal angezeigt; gespeichert ist nur der Hashwert.
 
 Endgültig löschen, etwa am Vertragsende. Ohne `ja` zeigen beide Befehle nur, was wegfällt:
@@ -94,21 +95,23 @@ und Geheimnis ebenfalls nur einmal.
 | Übersicht | Startseite: was gerade drängt, die nächsten Aufgaben mit passendem Knopf, der heutige Tag, auffällige Computer, Meldungen je Woche und Stand der Dienste |
 | Leitstand | Links alles Offene oder alles von heute, das Dringende zuerst. Daneben die gewählte Meldung mit Chat, Verlauf und Notiz, Computer, Kunde und Bildschirmfoto auf Reitern, rechts das Wichtigste zum Computer, Uhr, frühere Lösungen und nächster Termin |
 | Neue Meldung | Anrufe, Mails und Gespräche selbst notieren, mit oder ohne Computer |
+| Meldung ändern | Über „Ändern“ in der Meldung: Dringlichkeit korrigieren, selbst Notiertes an einen anderen Kunden oder Computer hängen, eine einzelne Meldung löschen |
 | Meldungen | Im Leitstand unter „Alle“: Suche über Text, Notiz, Hinweis, Nachrichten, Kunde, Computer und Benutzer, Filter nach Kunde, Dringlichkeit und Stand, einzelne Woche per Klick im Graphen |
 | Termine | Woche mit Terminen und zugesagten Rückrufen, einmalig oder wiederkehrend, anlegen, ändern, absagen, Zeit übernehmen, Datei für Outlook |
 | Kunden | Anlegen, Kundenakte mit Reitern für Meldungen, Computer, Zeiten, Termine, Kontakte und Einstellungen |
-| Einstellungen eines Kunden | Kundencodes für eine Stunde, einen Tag oder eine Woche, PCs und ihre Benutzer sperren oder löschen, Name im Anruf, Anruf nachts, Kunden löschen |
+| Einstellungen eines Kunden | Kundencodes für eine Stunde, einen Tag oder eine Woche, PCs und ihre Benutzer sperren, löschen oder zu einem anderen Kunden hängen, Name im Anruf, Anruf nachts, Projekt und Verknüpfung mit dem angebundenen Programm, Kunden löschen |
 | Computer | Alle PCs aller Kunden: volle Laufwerke, ausstehende Neustarts und solche, die sich 14 Tage nicht gemeldet haben |
-| Zeiten | Je Monat und Kunde oder alles noch nicht Abgerechnete, ändern, als abgerechnet markieren, auch als CSV für Excel oder als Datei für workDiary |
+| Zeiten | Je Monat und Kunde oder alles noch nicht Abgerechnete, ändern samt Kunde und Betreuer, als abgerechnet markieren, auch als CSV für Excel oder als Datei für workDiary |
 | Auswertung | Meldungen je Woche und Kunde, Zeit je Monat, Vergleich mit dem Vormonat |
 | Suchen (Strg+K) | Kunden, Ansprechpartner, Telefonnummern in jeder Schreibweise, Computer und Meldungen |
 | Textbausteine | Antworten an Kunden und Lösungen für die Notiz, in der Meldung mit einem Klick einzufügen; zu erreichen über Verwaltung und Meldung |
 | Servicezeiten | Tage, Uhrzeiten, Feiertage nach Bundesland, Urlaub, Hinweis für Kunden; zu erreichen über Verwaltung |
 | Zugriffe | Adressen, die den Dienst aufgerufen haben, mit Zugang, falschen Anmeldungen und einzelnen Anfragen; zu erreichen über Verwaltung |
 | Betreuer | Zugänge anlegen, Name und E-Mail-Adresse ändern, Zugang zurücksetzen, löschen; zu erreichen über Verwaltung |
-| Verwaltung | Empfänger, Anbindungen, Testanruf, Testmail, Stand der Sicherung |
+| Einstellungen | Anruf, E-Mail, Löschfristen, Grenzwerte und Adresse der Webübersicht; zu erreichen über Verwaltung |
+| Verwaltung | Empfänger und Anbindungen anlegen, umbenennen, sperren, Schlüssel erneuern, Testanruf, Testmail, Stand der Sicherung, Sicherung herunterladen |
 
-- Löschen, das Einrichten eines Empfängers sowie das Anlegen und Zurücksetzen eines Betreuers verlangen einen frischen Einmalcode. Der von der Anmeldung gilt nicht noch einmal.
+- Löschen, das Einrichten eines Empfängers, neue Schlüssel, jede Änderung unter „Einstellungen“, das Herunterladen der Sicherung sowie das Anlegen und Zurücksetzen eines Betreuers verlangen einen frischen Einmalcode. Der von der Anmeldung gilt nicht noch einmal.
 - Angaben zu Computern stammen aus der letzten Meldung mit Diagnose und verschwinden mit ihr.
 - Die Reaktionszeit ist der Median und zählt nur Meldungen, die in der Servicezeit eingingen.
 - Der Vormonat zählt im Vergleich nur bis zum selben Tag.
@@ -135,8 +138,14 @@ und Geheimnis ebenfalls nur einmal.
   Herunterladen ein. Als abgerechnet gelten die Zeiten erst nach „Als abgerechnet markieren“.
   Jede Zeile trägt die E-Mail-Adresse ihres Betreuers aus der Verwaltung. Wo keiner steht oder seine Adresse fehlt, gilt die Adresse dessen, der die Datei holt.
 - Der Suchbegriff steht verschlüsselt in einem Cookie und nicht in der Adresse, damit er nicht im Protokoll des Webservers landet.
+- Ein PC, der mit dem Code des falschen Kunden eingerichtet wurde, lässt sich in dessen Einstellungen umhängen. Er wandert mit Benutzern,
+  Meldungen, deren Terminen und den noch nicht abgerechneten Zeiten; GetHelp bleibt darauf angemeldet. Abgerechnete Zeiten bleiben beim alten Kunden.
+  Der Name eines PCs kommt von ihm selbst und lässt sich hier nicht ändern.
+- Eine Meldung, die ein Kunde mit GetHelp geschickt hat, bleibt an ihrem Computer, denn sein Programm fragt unter dessen Schlüssel nach dem Stand.
 - Den Stand der Sicherung liest der Dienst am Zeitstempel von `letzte-sicherung` neben der Datenbank ab. Das Skript
-  `betrieb/sendhelp-tresor` setzt ihn nach jeder geprüften Sicherung.
+  `betrieb/sendhelp-tresor` setzt ihn nach jeder geprüften Sicherung, der Befehl `sichern` ebenso.
+- „Sicherung herunterladen“ liefert die ganze Datenbank als geprüfte Kopie, unverschlüsselt und mit den Geheimnissen der Betreuer.
+  Sie ersetzt die regelmäßige Sicherung nicht und setzt deren Zeitstempel nicht.
 - Neue Meldungen erscheinen ohne Neuladen und mit Ton. Dafür liegt immer eine Anfrage an `/live` bis zu 25 Sekunden beim
   Dienst. Den Ton erlaubt der Browser erst nach dem ersten Klick auf der Seite.
 - Bei jedem Betreuer läuft höchstens eine Uhr. „Anrufen“ und die Fernwartung in der Meldung starten sie, „Erledigt“ trägt ihre Minuten ein, auch
@@ -217,6 +226,12 @@ von dort gelten nur, bis auf der Webseite unter Verwaltung zum ersten Mal andere
 Bundesland gewählt ist. Örtliche, etwa das Augsburger Friedensfest, trägt man als freien Tag ein. An freien Tagen ruft Dringendes nur bei
 Kunden mit „Anruf nachts“ an.
 
+Anruf, E-Mail, Löschfristen, Grenzwerte und Adresse lassen sich auch auf der Webseite unter Verwaltung, „Einstellungen“ ändern. Was dort
+einmal gespeichert ist, steht in der Datenbank, gilt sofort und geht der Datei und `einstellungen.env` vor, auch das Kennwort für SIP und
+Mailserver. Nur in der Datei stehen der Pfad der Datenbank, `Urls`, `VertrauteProxys`, die Zeitzone und das Programm für die Ansage
+(`Anruf__Piper`, `Anruf__Stimme`): Sonst könnte jeder mit Zugang zur Webseite ein beliebiges Programm starten lassen. Die Seite zeigt diese Werte zum Nachlesen.
+Das Sicherungsskript liest `Mail__An` weiter aus `einstellungen.env`.
+
 ## Anruf und E-Mail
 
 Reagiert am PC niemand, ruft der Dienst bei „Ich kann nicht arbeiten“ nach 60 Sekunden an, danach noch zweimal im
@@ -227,6 +242,10 @@ Abstand von fünf Minuten, und schreibt dann eine E-Mail. Ist kein Empfänger ve
 | 1 | Gesehen |
 | 2 | Rückruf in zehn Minuten |
 | 3 | Ansage wiederholen |
+
+`Anruf__Nummer` nimmt mehrere Nummern, mit Komma getrennt. Dann klingelt beim ersten Versuch die erste, beim zweiten die zweite und so
+fort; der Testanruf geht an die erste. `Mail__An` nimmt ebenso mehrere Adressen. Einen Plan, wer wann Bereitschaft hat, gibt es nicht.
+Für einen Mailserver mit Anmeldung gibt es `Mail__Benutzer`, `Mail__Kennwort` und `Mail__Verschluesselt=true` (STARTTLS, meist Port 587).
 
 Ohne Taste gilt der Anruf als unbeantwortet, auch wenn die Mailbox abnimmt. „Stört“ ergibt nach 75 Minuten eine
 E-Mail. Ohne verbundenen Empfänger schreiben „Stört“ und „Frage“ sofort. Außerhalb der Servicezeiten schreibt auch
@@ -248,6 +267,28 @@ verwalten kunde-ansage "Steuerbüro X" 4711  # Nummer statt Name in Ansage und E
 
 Jeden Montag um 9:30 Uhr kommt ein Testanruf. Bleibt er ohne Taste, folgt eine E-Mail. `Anruf__Testtag=` schaltet
 ihn ab.
+
+## Unter Windows mit IIS
+
+Der Dienst läuft auch unter Windows, mit zwei Einschränkungen: Er ruft dort nicht an, weil baresip und die Sprachausgabe Programme für
+Linux sind (die E-Mail alarmiert), und der verschlüsselte Bereich samt Sicherung aus `betrieb` gibt es nur für Linux.
+
+1. IIS mit der Funktion „Anwendungsinitialisierung“ und das ASP.NET Core Hosting Bundle für .NET 10 installieren.
+2. `sendhelp-server-<Version>-win-x64.zip` auspacken, etwa nach `C:\SendHelp`.
+3. Als Administrator: `C:\SendHelp\betrieb\iis-einrichten.ps1 -Programm C:\SendHelp\programm -Rechnername hilfe.example.org -Fingerabdruck <Zertifikat>`
+4. Den ersten Betreuer anlegen: `C:\SendHelp\programm\sendhelp-server.exe betreuer-anlegen "Daniel"`
+
+Das Skript legt Pool und Website an und sorgt für drei Dinge, an denen es sonst scheitert:
+
+- **Der Pool läuft dauerhaft** (`AlwaysRunning`, kein Leerlauf-Ende, kein tägliches Recycling, Preload). Alarmierung, Löschfristen und
+  Terminreihen arbeiten im Hintergrund. Ein Pool, der nach 20 Minuten ohne Besucher endet, schriebe nachts keine E-Mail.
+- **Die Daten liegen außerhalb des Programms**, in `C:\ProgramData\SendHelp`, lesbar nur für den Pool und Administratoren. Den Pfad nennt
+  `appsettings.Production.json` im Programmordner. Die Datei gehört nicht zum Paket und bleibt bei einem Update liegen.
+- **WebDAV ist für die Website abgeschaltet** (`web.config`), weil es sonst `PUT` und `DELETE` der Anbindung abfängt.
+
+Sichern als geplante Aufgabe: `sendhelp-server.exe sichern D:\Sicherung\SendHelp` schreibt eine geprüfte Kopie der Datenbank, behält die
+neuesten 14 und setzt den Zeitstempel, den die Verwaltung unter „Sicherung“ zeigt. Die Kopie ist nicht verschlüsselt: Der Ordner gehört
+auf ein Laufwerk mit BitLocker. Für ein Update den Pool anhalten, `programm` ersetzen und den Pool wieder starten.
 
 ## Auf dem Server
 
@@ -310,7 +351,7 @@ gpg -d sendhelp-<Datum>.tar.gpg | tar -x
 | Arbeitsplatz (Rechner- und Benutzername) | 365 Tage nach der letzten Verbindung, sobald es keine Meldung mehr von ihm gibt |
 
 Der Dienst löscht stündlich und überschreibt das Gelöschte in der Datei. Die Fristen stehen unter `Loeschfristen` in
-den Einstellungen. Ein so gelöschter Arbeitsplatz meldet sich nicht selbst neu an: deinstallieren und mit neuem
+den Einstellungen und lassen sich auf der Webseite ändern. Eine kürzere Frist wirkt beim nächsten Lauf auf alles, was älter ist. Ein so gelöschter Arbeitsplatz meldet sich nicht selbst neu an: deinstallieren und mit neuem
 Kundencode installieren. Kunden verschwinden nur mit `kunde-loeschen`. In den
 Sicherungen bleibt Gelöschtes noch bis zu 14 Tage länger.
 

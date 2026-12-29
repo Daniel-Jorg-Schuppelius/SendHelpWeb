@@ -38,6 +38,30 @@ public sealed class Empfaengerzugaenge(Datenbank datenbank, TimeProvider uhr) {
             ("$id", id), ("$wer", betreuer)) == 1;
     }
 
+    /// <returns>Was nicht stimmt, oder null, wenn der Empfänger jetzt so heißt.</returns>
+    public string? Umbenennen(long id, string? name) {
+        name = name?.Trim() ?? "";
+        if (name.Length is 0 or > Vertrag.Grenzen.Name) {
+            return "Bitte einen Namen angeben.";
+        }
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        if (db.Wert<long>("SELECT COUNT(*) FROM empfaenger WHERE name = $name AND id <> $id", ("$name", name), ("$id", id)) > 0) {
+            return $"Den Empfänger „{name}“ gibt es schon.";
+        }
+        db.Ausfuehren("UPDATE empfaenger SET name = $name WHERE id = $id", ("$name", name), ("$id", id));
+        tx.Commit();
+        return null;
+    }
+
+    /// <summary>Der bisherige Schlüssel gilt sofort nicht mehr, etwa nach einem verlorenen Notebook.</summary>
+    /// <returns>Der neue Schlüssel, oder null, wenn es den Empfänger nicht gibt.</returns>
+    public string? SchluesselErneuern(long id) {
+        var schluessel = Schluessel.Neu();
+        using var db = datenbank.Oeffnen();
+        return db.Ausfuehren("UPDATE empfaenger SET schluessel_hash = $hash WHERE id = $id", ("$hash", Schluessel.Hash(schluessel)), ("$id", id)) == 1 ? schluessel : null;
+    }
+
     public bool Sperren(string name, bool gesperrt = true) {
         using var db = datenbank.Oeffnen();
         return db.Ausfuehren("UPDATE empfaenger SET gesperrt = $gesperrt WHERE name = $name", ("$name", name), ("$gesperrt", gesperrt ? 1 : 0)) == 1;
