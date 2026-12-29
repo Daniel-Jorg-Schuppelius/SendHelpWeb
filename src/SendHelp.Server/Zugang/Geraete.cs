@@ -30,6 +30,26 @@ public sealed class Geraete(Datenbank datenbank, Kundencodes codes, TimeProvider
             ("$id", id), ("$kunde", kunde), ("$gesperrt", gesperrt ? 1 : 0)) == 1;
     }
 
+    /// <summary>
+    /// Hängt einen PC mit allen seinen Benutzern und deren Meldungen an einen anderen Kunden, etwa wenn er mit dem
+    /// falschen Kundencode eingerichtet wurde. Seine Schlüssel bleiben gültig.
+    /// </summary>
+    /// <returns>Falsch, wenn es PC oder Kunden nicht gibt.</returns>
+    public bool Umhaengen(long id, long kunde) {
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        // Der Code gehörte dem alten Kunden und soll dort nicht weiter einen PC zählen.
+        var geaendert = db.Ausfuehren("""
+            UPDATE geraete SET kunde_id = $kunde, code_id = NULL WHERE id = $id AND kunde_id <> $kunde AND EXISTS (SELECT 1 FROM kunden WHERE id = $kunde)
+            """, ("$id", id), ("$kunde", kunde)) == 1;
+        if (geaendert) {
+            db.Ausfuehren("UPDATE arbeitsplaetze SET kunde_id = $kunde WHERE geraet_id = $id", ("$id", id), ("$kunde", kunde));
+            Arbeitsplaetze.Mitnehmen(db, kunde, "a.geraet_id = $id", ("$id", id));
+        }
+        tx.Commit();
+        return geaendert;
+    }
+
     /// <summary>Tauscht beim Installieren den Kundencode gegen den dauerhaften Zugang dieses PCs.</summary>
     public RegistrierungAntwort Anmelden(string kundencode, string rechner) {
         using var db = datenbank.Oeffnen();

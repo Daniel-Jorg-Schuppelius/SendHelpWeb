@@ -80,19 +80,8 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
         using var db = datenbank.Oeffnen();
         using var tx = db.BeginTransaction();
         var jetzt = Jetzt.Millisekunden();
-        if (platz is { } gewaehlt) {
-            if (db.Wert<long>("SELECT COUNT(*) FROM arbeitsplaetze WHERE id = $id AND kunde_id = $kunde AND intern = 0", ("$id", gewaehlt), ("$kunde", kunde)) == 0) {
-                return null;
-            }
-        } else if (db.Wert<long>("SELECT COUNT(*) FROM kunden WHERE id = $id", ("$id", kunde)) == 0) {
+        if ((platz = PlatzZu(db, kunde, platz)) is null) {
             return null;
-        } else {
-            platz = db.Zeilen("SELECT id FROM arbeitsplaetze WHERE kunde_id = $kunde AND intern = 1", z => (long?)z.GetInt64(0), ("$kunde", kunde)).FirstOrDefault()
-                // Den Schlüssel dazu kennt niemand, und gesperrt ist der Platz auch.
-                ?? db.Wert<long>("""
-                    INSERT INTO arbeitsplaetze (kunde_id, rechner, benutzer, schluessel_hash, angelegt_um, zuletzt_um, gesperrt, intern)
-                    VALUES ($kunde, '', '', $hash, $jetzt, $jetzt, 1, 1) RETURNING id
-                    """, ("$kunde", kunde), ("$hash", Schluessel.Hash(Schluessel.Neu())), ("$jetzt", jetzt));
         }
         var id = Guid.NewGuid();
         db.Ausfuehren("""
@@ -107,6 +96,67 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
         VerlaufSchreiben(db, id.ToString(), MeldungsStatus.Gesehen, Weg.Pc, betreuer);
         tx.Commit();
         return id;
+    }
+
+    /// <summary>Der Arbeitsplatz, an dem eine selbst notierte Meldung hängt: der gewählte Computer oder der unsichtbare Platz des Kunden.</summary>
+    /// <returns>Null, wenn es Kunde oder Computer nicht gibt.</returns>
+    private long? PlatzZu(SqliteConnection db, long kunde, long? platz) {
+        if (platz is { } gewaehlt) {
+            return db.Wert<long>("SELECT COUNT(*) FROM arbeitsplaetze WHERE id = $id AND kunde_id = $kunde AND intern = 0", ("$id", gewaehlt), ("$kunde", kunde)) == 0 ? null : gewaehlt;
+        }
+        if (db.Wert<long>("SELECT COUNT(*) FROM kunden WHERE id = $id", ("$id", kunde)) == 0) {
+            return null;
+        }
+        return db.Zeilen("SELECT id FROM arbeitsplaetze WHERE kunde_id = $kunde AND intern = 1", z => (long?)z.GetInt64(0), ("$kunde", kunde)).FirstOrDefault()
+            // Den Schlüssel dazu kennt niemand, und gesperrt ist der Platz auch.
+            ?? db.Wert<long>("""
+                INSERT INTO arbeitsplaetze (kunde_id, rechner, benutzer, schluessel_hash, angelegt_um, zuletzt_um, gesperrt, intern)
+                VALUES ($kunde, '', '', $hash, $jetzt, $jetzt, 1, 1) RETURNING id
+                """, ("$kunde", kunde), ("$hash", Schluessel.Hash(Schluessel.Neu())), ("$jetzt", Jetzt.Millisekunden()));
+    }
+
+    /// <summary>Korrigiert, wie dringend eine Meldung ist. Wird sie damit zur dringendsten, ruft der Dienst wie bei einer neuen an.</summary>
+    /// <returns>Falsch, wenn es die Meldung nicht gibt.</returns>
+    public bool DringlichkeitSetzen(Guid id, Dringlichkeit neu) {
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        var geaendert = db.Ausfuehren("UPDATE meldungen SET dringlichkeit = $neu, stand = $stand WHERE id = $id",
+            ("$id", id.ToString()), ("$neu", neu.ToString()), ("$stand", NaechsterStand(db))) == 1;
+        tx.Commit();
+        return geaendert;
+    }
+
+    /// <summary>
+    /// Hängt eine selbst notierte Meldung an einen anderen Kunden oder Computer, samt ihren Terminen und den noch nicht
+    /// abgerechneten Zeiten. Was ein Kunde mit GetHelp geschickt hat, bleibt an seinem Computer: Sein Programm fragt
+    /// unter dessen Schlüssel nach dem Stand.
+    /// </summary>
+    /// <param name="platz">Null, wenn es um keinen bestimmten Computer geht.</param>
+    /// <returns>Falsch, wenn es Meldung, Kunde oder Computer nicht gibt oder die Meldung vom Kunden kam.</returns>
+    public bool Umhaengen(Guid id, long kunde, long? platz) {
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        if (db.Wert<long>("SELECT COUNT(*) FROM meldungen WHERE id = $id AND herkunft IS NOT NULL", ("$id", id.ToString())) == 0 || PlatzZu(db, kunde, platz) is not { } ziel) {
+            return false;
+        }
+        db.Ausfuehren("UPDATE meldungen SET arbeitsplatz_id = $platz, stand = $stand WHERE id = $id", ("$id", id.ToString()), ("$platz", ziel), ("$stand", NaechsterStand(db)));
+        db.Ausfuehren("UPDATE termine SET kunde_id = $kunde WHERE meldung_id = $id AND kunde_id <> $kunde", ("$id", id.ToString()), ("$kunde", kunde));
+        Zeiten.ZuKunde(db, kunde, "= $id", ("$id", id.ToString()));
+        tx.Commit();
+        return true;
+    }
+
+    /// <summary>Löscht eine einzelne Meldung endgültig, mit Gespräch, Bild und Verlauf. Erfasste Zeiten und Termine bleiben beim Kunden.</summary>
+    /// <returns>Falsch, wenn es die Meldung nicht gibt.</returns>
+    public bool Loeschen(Guid id) {
+        bool geloescht;
+        using (var db = datenbank.Oeffnen()) {
+            using var tx = db.BeginTransaction();
+            geloescht = Loeschung.MeldungenEntfernen(db, Jetzt, "id = $id", ("$id", id.ToString())) == 1;
+            tx.Commit();
+        }
+        datenbank.WalLeeren(); // Sonst stünde der Text noch bis zu einer Stunde in der Begleitdatei.
+        return geloescht;
     }
 
     /// <param name="bekannt">Nummer der letzten Nachricht, die der Client schon gespeichert hat.</param>

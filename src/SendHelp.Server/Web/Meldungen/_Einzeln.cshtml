@@ -76,6 +76,7 @@
                         <partial name="_Terminformular" model="Model.NeuerTermin" view-data='new ViewDataDictionary(ViewData) { ["Klasse"] = "flaeche formular", ["Kurz"] = true }' />
                     </details>
                 }
+            <a class="knopf" href="/meldung/@m.Id/aendern" title="Dringlichkeit, Kunde und Computer korrigieren oder die Meldung löschen">Ändern</a>
             <details class="menue abschliessen" open="@Model.BeimAbschluss">
                 <summary class="knopf @(offen && eigene ? "haupt" : null)">@Symbol.Zeichnen(offen ? "haken" : "blatt")@(offen ? "Erledigt" : "Notiz")</summary>
                 <form method="post" asp-page="/Meldungen/Meldung" asp-page-handler="Abschliessen" asp-route-id="@m.Id" id="abschluss" class="flaeche formular">

@@ -27,6 +27,42 @@ public sealed class Arbeitsplaetze(Datenbank datenbank, Kundencodes codes, TimeP
         return db.Ausfuehren("UPDATE arbeitsplaetze SET gesperrt = $gesperrt WHERE id = $id", ("$id", id), ("$gesperrt", gesperrt ? 1 : 0)) == 1;
     }
 
+    /// <summary>
+    /// Hängt einen einzelnen Benutzer ohne eigenen PC-Zugang an einen anderen Kunden, etwa nach einer Registrierung mit dem
+    /// falschen Kundencode. Sein Schlüssel bleibt gültig. Benutzer an einem PC mit eigenem Zugang wandern mit dem PC.
+    /// </summary>
+    /// <returns>Falsch, wenn es Arbeitsplatz oder Kunden nicht gibt.</returns>
+    public bool Umhaengen(long id, long kunde) {
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        var geaendert = db.Ausfuehren("""
+            UPDATE arbeitsplaetze SET kunde_id = $kunde WHERE id = $id AND intern = 0 AND geraet_id IS NULL AND kunde_id <> $kunde
+              AND EXISTS (SELECT 1 FROM kunden WHERE id = $kunde)
+            """, ("$id", id), ("$kunde", kunde)) == 1;
+        if (geaendert) {
+            Mitnehmen(db, kunde, "a.id = $id", ("$id", id));
+        }
+        tx.Commit();
+        return geaendert;
+    }
+
+    /// <summary>
+    /// Nach dem Umhängen von Arbeitsplätzen: Ihre Meldungen bekommen einen neuen Stand, damit Empfänger und angebundene
+    /// Programme den neuen Kunden erfahren. Termine und noch nicht abgerechnete Zeiten zu diesen Meldungen wandern mit.
+    /// </summary>
+    /// <param name="plaetze">Bedingung auf arbeitsplaetze a.</param>
+    internal static void Mitnehmen(SqliteConnection db, long kunde, string plaetze, params (string Name, object? Wert)[] werte) {
+        var meldungen = $"IN (SELECT m.id FROM meldungen m JOIN arbeitsplaetze a ON a.id = m.arbeitsplatz_id WHERE {plaetze})";
+        db.Ausfuehren($"""
+            UPDATE meldungen SET stand = (SELECT stand FROM zaehler) + nr.n
+            FROM (SELECT id, ROW_NUMBER() OVER (ORDER BY stand) AS n FROM meldungen WHERE id {meldungen}) nr
+            WHERE meldungen.id = nr.id
+            """, werte);
+        db.Ausfuehren("UPDATE zaehler SET stand = MAX(stand, COALESCE((SELECT MAX(stand) FROM meldungen), 0))");
+        db.Ausfuehren($"UPDATE termine SET kunde_id = $ziel WHERE kunde_id <> $ziel AND meldung_id {meldungen}", [("$ziel", kunde), .. werte]);
+        Zeiten.ZuKunde(db, kunde, meldungen, werte);
+    }
+
     /// <summary>Clients bis 0.7 und solche, deren PC beim Installieren den Server nicht erreicht hat, melden sich direkt mit dem Kundencode an.</summary>
     public RegistrierungAntwort Registrieren(string kundencode, string rechner, string benutzer) {
         using var db = datenbank.Oeffnen();

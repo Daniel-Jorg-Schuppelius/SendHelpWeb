@@ -50,7 +50,7 @@ public sealed class Zeiten(Datenbank datenbank, TimeProvider uhr) {
     }
 
     /// <summary>Jede Änderung bekommt einen eigenen Stand. Zwei Zeiten mit demselben könnte ein Abruf in Seiten nicht trennen.</summary>
-    private static long NaechsterStand(SqliteConnection db) => db.Wert<long>("UPDATE zaehler SET zeiten = zeiten + 1 RETURNING zeiten");
+    internal static long NaechsterStand(SqliteConnection db) => db.Wert<long>("UPDATE zaehler SET zeiten = zeiten + 1 RETURNING zeiten");
 
     public Zeiteintrag? Eintrag(long id) {
         using var db = datenbank.Oeffnen();
@@ -66,6 +66,28 @@ public sealed class Zeiten(Datenbank datenbank, TimeProvider uhr) {
             ("$stand", NaechsterStand(db))) == 1;
         tx.Commit();
         return geaendert;
+    }
+
+    /// <summary>Korrigiert, bei wem und von wem gearbeitet wurde. Der Bezug zu einer Meldung des alten Kunden fällt dabei weg.</summary>
+    /// <returns>Falsch, wenn es Eintrag, Kunde oder Betreuer nicht gibt oder der Eintrag schon abgerechnet ist.</returns>
+    public bool Umhaengen(long id, long kunde, long? betreuer) {
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        var geaendert = db.Ausfuehren("""
+            UPDATE zeiten SET meldung_id = CASE WHEN kunde_id = $kunde THEN meldung_id END, kunde_id = $kunde, betreuer_id = $wer, stand = $stand
+            WHERE id = $id AND abgerechnet_um IS NULL AND EXISTS (SELECT 1 FROM kunden WHERE id = $kunde)
+              AND ($wer IS NULL OR EXISTS (SELECT 1 FROM betreuer WHERE id = $wer))
+            """, ("$id", id), ("$kunde", kunde), ("$wer", betreuer), ("$stand", NaechsterStand(db))) == 1;
+        tx.Commit();
+        return geaendert;
+    }
+
+    /// <summary>Nimmt die noch nicht abgerechneten Zeiten zu Meldungen mit, die zu einem anderen Kunden gewandert sind.</summary>
+    /// <param name="meldungen">Bedingung auf die Spalte meldung_id.</param>
+    internal static void ZuKunde(SqliteConnection db, long kunde, string meldungen, params (string Name, object? Wert)[] werte) {
+        foreach (var id in db.Zeilen($"SELECT id FROM zeiten WHERE abgerechnet_um IS NULL AND kunde_id <> $ziel AND meldung_id {meldungen}", z => z.GetInt64(0), [("$ziel", kunde), .. werte])) {
+            db.Ausfuehren("UPDATE zeiten SET kunde_id = $kunde, stand = $stand WHERE id = $id", ("$id", id), ("$kunde", kunde), ("$stand", NaechsterStand(db)));
+        }
     }
 
     /// <returns>Falsch, wenn es den Eintrag nicht gibt oder er schon abgerechnet ist.</returns>

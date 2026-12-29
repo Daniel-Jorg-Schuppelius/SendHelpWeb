@@ -21,6 +21,7 @@ public static class Verwaltung {
         sendhelp-server arbeitsplaetze             Angemeldete Arbeitsplätze auflisten
         sendhelp-server arbeitsplatz-sperren <Nr>
         sendhelp-server arbeitsplatz-loeschen <Nr> [ja]  Wie kunde-loeschen, für einen Arbeitsplatz
+        sendhelp-server sichern <Ordner> [Anzahl]  Geprüfte Kopie der Datenbank in den Ordner, behält die neuesten 14 oder so viele wie genannt
         """;
 
     public static int Ausfuehren(string[] args, IServiceProvider dienste, TextWriter ausgabe) {
@@ -72,6 +73,10 @@ public static class Verwaltung {
                     return ArbeitsplatzZeigen(arbeitsplaetze.Liste().Find(a => a.Id == id), loeschung.ArbeitsplatzUmfang(id), ausgabe);
                 case ["arbeitsplatz-loeschen", var nr, "ja"] when long.TryParse(nr, out var id):
                     return Geloescht(loeschung.ArbeitsplatzLoeschen(id), loeschung, ausgabe);
+                case ["sichern", var ordner]:
+                    return Sichern(ordner, SicherungenBehalten, dienste, ausgabe);
+                case ["sichern", var ordner, var anzahl] when int.TryParse(anzahl, out var behalten) && behalten > 0:
+                    return Sichern(ordner, behalten, dienste, ausgabe);
                 case ["arbeitsplaetze"]:
                     foreach (var a in arbeitsplaetze.Liste()) {
                         ausgabe.WriteLine($"{a.Id,5}  {a.Kunde}  {a.Rechner}  {a.Benutzer}  " +
@@ -105,6 +110,32 @@ public static class Verwaltung {
             return 0;
         } catch (Exception e) when (e is System.Net.Mail.SmtpException or FormatException or OperationCanceledException) {
             await ausgabe.WriteLineAsync($"Gescheitert: {e.Message}");
+            return 1;
+        }
+    }
+
+    private const int SicherungenBehalten = 14;
+
+    /// <summary>
+    /// Für Server ohne das Sicherungsskript, etwa unter Windows als geplante Aufgabe. Die Kopie ist nicht verschlüsselt:
+    /// Der Ordner gehört auf ein Laufwerk, das es ist.
+    /// </summary>
+    private static int Sichern(string ordner, int behalten, IServiceProvider dienste, TextWriter ausgabe) {
+        var datenbank = dienste.GetRequiredService<Datenbank>();
+        var jetzt = dienste.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
+        try {
+            Directory.CreateDirectory(ordner);
+            var datei = Path.Combine(ordner, $"sendhelp-{jetzt:yyyyMMdd-HHmmss}.db");
+            datenbank.SichernNach(datei);
+            File.WriteAllText(datenbank.Sicherungsmarke, "");
+            File.SetLastWriteTimeUtc(datenbank.Sicherungsmarke, jetzt);
+            // Der Name beginnt mit dem Zeitpunkt, also sind die letzten der Liste die neuesten.
+            var alte = Directory.GetFiles(ordner, "sendhelp-????????-??????.db").Order(StringComparer.Ordinal).SkipLast(behalten).ToList();
+            alte.ForEach(File.Delete);
+            ausgabe.WriteLine($"Gesichert und geprüft: {datei}{(alte.Count > 0 ? $", {alte.Count} ältere entfernt" : "")}");
+            return 0;
+        } catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+            ausgabe.WriteLine($"Die Sicherung ist gescheitert: {e.Message}");
             return 1;
         }
     }

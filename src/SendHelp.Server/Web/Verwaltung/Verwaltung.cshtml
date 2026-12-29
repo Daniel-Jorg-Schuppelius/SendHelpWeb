@@ -26,6 +26,14 @@
                 </li>
             }
         </ul>
+        <details>
+            <summary>Sicherung herunterladen</summary>
+            <form method="post" asp-page-handler="Sicherung" class="reihe">
+                <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
+                <button>Herunterladen</button>
+            </form>
+            <p class="leise">Die Datei ist die ganze Datenbank, geprüft und nicht verschlüsselt. Sie enthält auch die Geheimnisse der Betreuer und die Kennwörter für Anruf und E-Mail: Bewahr sie nur auf einem verschlüsselten Laufwerk auf. Die regelmäßige Sicherung ersetzt sie nicht; die läuft auf dem Server und meldet sich oben unter „Sicherung“.</p>
+        </details>
     </section>
     <section class="karte">
         <h2>Empfänger</h2>
@@ -58,6 +66,20 @@
                             <button>Zuordnen</button>
                         </form>
                     }
+                    <details>
+                        <summary>Umbenennen oder Schlüssel erneuern</summary>
+                        <form method="post" asp-page-handler="EmpfaengerName" class="reihe">
+                            <input type="hidden" name="id" value="@e.Id">
+                            <label class="breit">Name <input name="name" value="@e.Name" maxlength="@Grenzen.Name" required></label>
+                            <button>Umbenennen</button>
+                        </form>
+                        <form method="post" asp-page-handler="EmpfaengerSchluessel" class="reihe">
+                            <input type="hidden" name="id" value="@e.Id">
+                            <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
+                            <button>Schlüssel erneuern</button>
+                        </form>
+                        <p class="leise">Der bisherige Schlüssel gilt danach sofort nicht mehr.</p>
+                    </details>
                 </li>
             }
         </ul>
@@ -86,6 +108,20 @@
                         </form>
                         <a class="knopf gefahr" href="/loeschen/anbindung/@a.Id">Löschen</a>
                     </div>
+                    <details>
+                        <summary>Umbenennen oder Schlüssel erneuern</summary>
+                        <form method="post" asp-page-handler="AnbindungName" class="reihe">
+                            <input type="hidden" name="id" value="@a.Id">
+                            <label class="breit">Name <input name="name" value="@a.Name" maxlength="@Grenzen.Name" required></label>
+                            <button>Umbenennen</button>
+                        </form>
+                        <form method="post" asp-page-handler="AnbindungSchluessel" class="reihe">
+                            <input type="hidden" name="id" value="@a.Id">
+                            <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
+                            <button>Schlüssel erneuern</button>
+                        </form>
+                        <p class="leise">Der bisherige Schlüssel gilt danach sofort nicht mehr. Was die Anbindung schon abgeholt und mitgebracht hat, bleibt.</p>
+                    </details>
                 </li>
             }
         </ul>
@@ -95,12 +131,13 @@
             <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
             <button>Anbinden</button>
         </form>
-        <p class="leise">Ein angebundenes Programm holt Zeiten, Kunden, Betreuer und Verweise auf Meldungen ab und schreibt Stammdaten der Kunden zurück. Meldungstext, Notiz, Diagnose und Bild bekommt es nie.</p>
+        <p class="leise">Ein angebundenes Programm holt Zeiten, Kunden, Betreuer, Verweise auf Meldungen und Termine mit Titel und Notiz ab. Es schreibt Stammdaten der Kunden zurück und bringt eigene Termine mit. Text, Notiz, Diagnose, Gespräch und Bild einer Meldung bekommt es nie.</p>
     </section>
     <section class="karte">
         <h2>Einstellungen und Protokoll</h2>
         <ul class="zeilen">
             <li><div><b>Betreuer</b><small>Zugänge zur Webübersicht anlegen, ändern, zurücksetzen und löschen</small></div><a class="knopf" href="/betreuer">Öffnen</a></li>
+            <li><div><b>Einstellungen</b><small>Anruf, E-Mail, Löschfristen, Grenzwerte und Adresse</small></div><a class="knopf" href="/einstellungen">Öffnen</a></li>
             <li><div><b>Servicezeiten</b><small>Wann du da bist, Feiertage und Urlaub</small></div><a class="knopf" href="/servicezeiten">Öffnen</a></li>
             <li><div><b>Textbausteine</b><small>Antworten und Lösungen, die du oft brauchst</small></div><a class="knopf" href="/bausteine">Öffnen</a></li>
             <li><div><b>Zugriffe</b><small>Von welchen Adressen der Dienst aufgerufen wurde</small></div><a class="knopf" href="/zugriffe">Öffnen</a></li>

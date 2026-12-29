@@ -31,9 +31,9 @@ public sealed class Alarmierung(
     internal TimeSpan Pruefabstand { get; init; } = TimeSpan.FromSeconds(1);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken) {
+        // Kein Ende an dieser Stelle: Beides lässt sich im laufenden Betrieb auf der Webseite einrichten.
         if (!telefon.Eingerichtet && !mail.Eingerichtet) {
             log.LogWarning("Weder Anruf noch E-Mail sind eingerichtet. Meldungen kommen nur am PC an");
-            return;
         }
         if (telefon.Eingerichtet && einstellungen.Fehler() is { } fehler) {
             log.LogError("Anrufe sind nicht möglich: {Fehler}", fehler);
@@ -78,6 +78,7 @@ public sealed class Alarmierung(
             return null;
         }
         // Vorher merken: Stürzt der Dienst mitten im Anruf ab, soll er danach nicht endlos neu wählen.
+        var versuch = anrufbar.Max(m => m.Anrufe);
         speicher.AnrufMerken(anrufbar, Jetzt);
         var ids = anrufbar.ConvertAll(m => m.Id);
 
@@ -86,7 +87,7 @@ public sealed class Alarmierung(
         var wache = AuflegenWennErledigt(ids, auflegen, fertig.Token);
         Anruf anruf;
         try {
-            anruf = await telefon.Anrufen(Ansage.Text(anrufbar.ConvertAll(m => m.Ansage)), auflegen.Token);
+            anruf = await telefon.Anrufen(Ansage.Text(anrufbar.ConvertAll(m => m.Ansage)), auflegen.Token, versuch);
         } catch (OperationCanceledException) when (!abbruch.IsCancellationRequested) {
             log.LogInformation("Anruf beendet, weil am PC reagiert wurde");
             return null;

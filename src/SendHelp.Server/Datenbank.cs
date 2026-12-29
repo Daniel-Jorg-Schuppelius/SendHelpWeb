@@ -346,8 +346,11 @@ public sealed class Datenbank {
 
     private readonly string _verbindung;
 
+    public string Pfad { get; }
+
     public Datenbank(string pfad) {
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(pfad))!);
+        Pfad = Path.GetFullPath(pfad);
+        Directory.CreateDirectory(Path.GetDirectoryName(Pfad)!);
         // Fremdschlüssel prüft SQLite nur, wenn es jede Verbindung verlangt.
         _verbindung = new SqliteConnectionStringBuilder { DataSource = pfad, ForeignKeys = true }.ToString();
         Aktualisieren();
@@ -360,6 +363,34 @@ public sealed class Datenbank {
         verbindung.Ausfuehren("PRAGMA secure_delete = ON");
         return verbindung;
     }
+
+    /// <summary>
+    /// Schreibt eine in sich stimmige Kopie in eine neue Datei, auch während der Dienst läuft, und prüft sie. Die Kopie
+    /// enthält alles, auch die Geheimnisse der Betreuer und die Kennwörter für Anruf und E-Mail.
+    /// </summary>
+    /// <exception cref="IOException">Die Datei gibt es schon, oder die Kopie ist beschädigt.</exception>
+    public void SichernNach(string datei) {
+        if (File.Exists(datei)) {
+            throw new IOException($"Die Datei {datei} gibt es schon.");
+        }
+        try {
+            using (var db = Oeffnen()) {
+                db.Ausfuehren("VACUUM INTO $datei", ("$datei", datei));
+            }
+            // Ohne Vorrat an Verbindungen: Sonst bliebe die Kopie geöffnet und ließe sich unter Windows nicht verschieben oder löschen.
+            using var kopie = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = datei, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+            kopie.Open();
+            if (kopie.Wert<string>("PRAGMA integrity_check") != "ok") {
+                throw new IOException("Die Kopie der Datenbank ist beschädigt.");
+            }
+        } catch (Exception e) when (e is SqliteException or IOException) {
+            File.Delete(datei);
+            throw e as IOException ?? new IOException(e.Message, e);
+        }
+    }
+
+    /// <summary>Das Sicherungsskript setzt nach jeder geprüften Sicherung den Zeitstempel dieser Datei. Die Verwaltung zeigt ihn an.</summary>
+    public string Sicherungsmarke => Path.Combine(Path.GetDirectoryName(Pfad)!, "letzte-sicherung");
 
     /// <summary>Gelöschtes steht zunächst noch im WAL. Erst das Zurückschreiben und Kürzen entfernt es.</summary>
     /// <returns>Falsch, wenn gerade jemand liest. Der Dienst holt es dann beim stündlichen Löschen nach.</returns>

@@ -3,7 +3,11 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace SendHelp.Server.Web;
 
-public sealed class ZeitModel(Zeiten zeiten, Ansicht ansicht) : PageModel {
+public sealed class ZeitModel(Zeiten zeiten, Kunden kunden, Anmeldung anmeldung, Ansicht ansicht) : PageModel {
+    public IReadOnlyList<Kunde> Kunden { get; private set; } = [];
+    public IReadOnlyList<Betreuerkonto> Betreuer { get; private set; } = [];
+    public long Kunde { get; private set; }
+    public long? Wer { get; private set; }
     public Zeiteintrag Eintrag { get; private set; } = null!;
     public string Zurueck { get; private set; } = "/zeiten";
     public string? Fehler { get; private set; }
@@ -17,11 +21,13 @@ public sealed class ZeitModel(Zeiten zeiten, Ansicht ansicht) : PageModel {
             return NotFound();
         }
         (Eintrag, Tag, Minuten, Wofuer, Beginn) = (z, Zeiten.Tagestext(z.Tag), z.Minuten, z.Wofuer, Zeiten.Uhrtext(z.Beginn));
+        (Kunden, Betreuer, Kunde, Wer) = (kunden.Liste(), anmeldung.Liste(), z.KundeId, z.BetreuerId);
         Zurueck = Url.IsLocalUrl(zurueck) ? zurueck! : $"/zeiten?monat={ZeitenModel.Kurz(z.Tag)}";
         return Page();
     }
 
-    public IActionResult OnPost(long id, string? tag, int? minuten, string? wofuer, string? beginn, string? zurueck) {
+    /// <param name="kunde">Fehlt er, bleibt der Eintrag beim bisherigen Kunden und Betreuer.</param>
+    public IActionResult OnPost(long id, string? tag, int? minuten, string? wofuer, string? beginn, string? zurueck, long? kunde, long? wer) {
         if (OnGet(id, zurueck) is NotFoundResult nichts) {
             return nichts;
         }
@@ -29,10 +35,13 @@ public sealed class ZeitModel(Zeiten zeiten, Ansicht ansicht) : PageModel {
         if (Fehler is null && !zeiten.Aendern(id, Zeiten.TagLesen(tag)!.Value, minuten!.Value, wofuer, Zeiten.UhrLesen(beginn))) {
             Fehler = "Der Eintrag ist schon abgerechnet.";
         }
+        if (Fehler is null && kunde is { } neu && (neu != Eintrag.KundeId || wer != Eintrag.BetreuerId) && !zeiten.Umhaengen(id, neu, wer)) {
+            Fehler = "Diesen Kunden oder Betreuer gibt es nicht mehr.";
+        }
         if (Fehler is null) {
             return LocalRedirect(Zurueck);
         }
-        (Tag, Minuten, Wofuer, Beginn) = (tag, minuten, wofuer, beginn);
+        (Tag, Minuten, Wofuer, Beginn, Kunde, Wer) = (tag, minuten, wofuer, beginn, kunde ?? Kunde, kunde is null ? Wer : wer);
         return Page();
     }
 

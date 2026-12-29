@@ -20,7 +20,8 @@ public interface ITelefon {
     bool Eingerichtet { get; }
 
     /// <summary>Ruft den Betreuer an und wartet auf eine Taste. Ein Abbruch legt auf und wirft <see cref="OperationCanceledException"/>.</summary>
-    Task<Anruf> Anrufen(string ansage, CancellationToken abbruch);
+    /// <param name="versuch">Der wievielte Anruf zu denselben Meldungen, ab 0. Bei mehreren Nummern ist jedes Mal die nächste dran.</param>
+    Task<Anruf> Anrufen(string ansage, CancellationToken abbruch, int versuch = 0);
 }
 
 /// <summary>
@@ -42,7 +43,11 @@ public sealed partial class Telefon(Anrufeinstellungen einstellungen, ILogger<Te
     [GeneratedRegex(@"(?<angemeldet>registered successfully)|reg: [^\r\n]*\(prio \d+\): (?<abgelehnt>[^\r\n]+)[\r\n]|(?<steht>Call established)|session closed: (?<ende>[^\r\n]*)[\r\n]|(?<ende>)terminated \(duration|DTMF event: '(?<taste>.)' \(end=0\)")]
     internal static partial Regex Ereignis();
 
-    public async Task<Anruf> Anrufen(string ansage, CancellationToken abbruch) {
+    public async Task<Anruf> Anrufen(string ansage, CancellationToken abbruch, int versuch = 0) {
+        // baresip und die Sprachausgabe sind Programme für Linux, und ihre Einstellungen nennen Pfade von dort.
+        if (OperatingSystem.IsWindows()) {
+            return new Anruf(Anrufausgang.Stoerung, "Unter Windows kann der Dienst nicht anrufen. Dort alarmiert nur die E-Mail.");
+        }
         if (einstellungen.Fehler() is { } fehler) {
             return new Anruf(Anrufausgang.Stoerung, fehler);
         }
@@ -72,7 +77,7 @@ public sealed partial class Telefon(Anrufeinstellungen einstellungen, ILogger<Te
             await File.WriteAllTextAsync(Datei("accounts"),
                 $"<sip:{einstellungen.Benutzer}@{einstellungen.SipServer}>;auth_pass={einstellungen.Kennwort};regint=300\n", abbruch);
             await File.WriteAllTextAsync(Datei("contacts"), "", abbruch);
-            return await Fuehren(ordner, abbruch);
+            return await Fuehren(ordner, einstellungen.NummerBeim(versuch), abbruch);
         } catch (Exception e) when (e is not OperationCanceledException || !abbruch.IsCancellationRequested) {
             log.LogError(e, "Der Anruf ist gescheitert");
             return new Anruf(Anrufausgang.Stoerung, e.Message);
@@ -81,7 +86,7 @@ public sealed partial class Telefon(Anrufeinstellungen einstellungen, ILogger<Te
         }
     }
 
-    private async Task<Anruf> Fuehren(string ordner, CancellationToken abbruch) {
+    private async Task<Anruf> Fuehren(string ordner, string nummer, CancellationToken abbruch) {
         using var baresip = Process.Start(new ProcessStartInfo("baresip", ["-f", ordner]) {
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
         })!;
@@ -96,7 +101,7 @@ public sealed partial class Telefon(Anrufeinstellungen einstellungen, ILogger<Te
                 return new Anruf(Anrufausgang.Stoerung, anmeldung is null
                     ? "Der SIP-Server antwortet nicht." : $"Der SIP-Server lehnt die Anmeldung ab: {anmeldung.Groups["abgelehnt"].Value}");
             }
-            await Befehl("/dial " + einstellungen.Nummer);
+            await Befehl("/dial " + nummer);
 
             var steht = false;
             var bis = Stopwatch.StartNew();

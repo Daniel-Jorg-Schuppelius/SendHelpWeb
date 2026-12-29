@@ -1,0 +1,55 @@
+@page "/meldung/{id:guid}/aendern"
+@model MeldungAendernModel
+@{
+    var m = Model.Einzelheiten.Meldung;
+    ViewData["Title"] = "Meldung ändern";
+    ViewData["Bereich"] = "leitstand";
+}
+<p class="weg"><a href="/meldung/@m.Id">Zur Meldung</a></p>
+<div class="kopf"><h1>Meldung ändern</h1></div>
+@if (Model.Fehler is not null) {
+    <p class="fehler" role="alert">@Model.Fehler</p>
+}
+<div class="nebeneinander">
+    <section class="karte">
+        <h2>@m.Kunde</h2>
+        <blockquote><small>@(Model.Eigene ? "Von dir notiert" : "Meldung des Kunden"), @Ansicht.Zeit(m.EingegangenUm)</small>@m.Text</blockquote>
+        <form method="post" asp-route-id="@m.Id" class="formular">
+            <fieldset><legend>Wie eilig ist es?</legend>
+                @foreach (var d in Enum.GetValues<Dringlichkeit>()) {
+                    <label class="haken"><input type="radio" name="dringlichkeit" value="@d" checked="@(m.Dringlichkeit == d)"> @Ansicht.Dringlichkeitstext(d)</label>
+                }
+            </fieldset>
+            @if (m.Status != MeldungsStatus.Erledigt) {
+                <p class="leise">Wird die Meldung damit zur dringendsten, ruft der Dienst wie bei einer neuen an.</p>
+            }
+            @if (Model.Eigene) {
+                <label>Kunde und Computer
+                    <select name="wo" required>
+                        @foreach (var (k, computer) in Model.Kunden) {
+                            <optgroup label="@k.Name">
+                                <option value="k@(k.Id)" selected="@(Model.Wo == $"k{k.Id}")">@k.Name</option>
+                                @foreach (var c in computer) {
+                                    <option value="c@(k.Id)-@c.Id" selected="@(Model.Wo == $"c{k.Id}-{c.Id}")">@k.Name: @c.Rechner, @c.Benutzer</option>
+                                }
+                            </optgroup>
+                        }
+                    </select>
+                </label>
+                <p class="leise">Termine und noch nicht abgerechnete Zeiten zu dieser Meldung wandern mit zum neuen Kunden.</p>
+            } else {
+                <p class="leise">Kunde und Computer stehen fest, denn GetHelp fragt von diesem Computer aus nach dem Stand. Gehört der PC zu einem anderen Kunden, häng ihn in den <a href="/kunden/@Model.Einzelheiten.KundeId/einstellungen#pcs">Einstellungen des Kunden</a> um.</p>
+            }
+            <div class="knoepfe"><button class="haupt">Speichern</button><a class="knopf" href="/meldung/@m.Id">Abbrechen</a></div>
+        </form>
+    </section>
+    <section class="karte">
+        <h2>Meldung löschen</h2>
+        <p>Entfernt die Meldung endgültig, mit Gespräch, Bildschirmfoto, Diagnose und Verlauf. Erfasste Zeiten und Termine bleiben beim Kunden.</p>
+        <p class="leise">In den Sicherungen steht alles noch bis zu 14 Tage.</p>
+        <form method="post" asp-page-handler="Loeschen" asp-route-id="@m.Id" class="formular">
+            <label>Einmalcode aus der Authenticator-App <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
+            <div class="knoepfe"><button class="gefahr-voll">Endgültig löschen</button></div>
+        </form>
+    </section>
+</div>

@@ -46,7 +46,7 @@ public sealed class NeuModel(Kunden kunden, Meldungen meldungen, Uhren uhren) : 
         return Page();
     }
 
-    private static (long Kunde, long? Platz)? WoLesen(string? wo) {
+    internal static (long Kunde, long? Platz)? WoLesen(string? wo) {
         static long? Zahl(string text) => long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var zahl) ? zahl : null;
         return wo is ['k', .. var nur] && Zahl(nur) is { } kunde ? (kunde, null)
             : wo is ['c', .. var beide] && beide.Split('-') is [var k, var c] && Zahl(k) is { } von && Zahl(c) is { } platz ? (von, platz) : null;

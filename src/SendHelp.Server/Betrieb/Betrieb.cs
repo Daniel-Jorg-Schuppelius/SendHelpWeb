@@ -7,7 +7,7 @@ public sealed record Betriebspunkt(string Name, bool? Gut, string Text, DateTime
 
 /// <summary>Ob alles bereitsteht, was im Ernstfall gebraucht wird: Empfänger, Anruf, E-Mail und Sicherung.</summary>
 public sealed class Betrieb(
-    Empfaengerzugaenge empfaenger, Alarmspeicher speicher, ITelefon telefon, IMailversand mail, IConfiguration konfiguration, IHostEnvironment umgebung, TimeProvider uhr) {
+    Empfaengerzugaenge empfaenger, Alarmspeicher speicher, ITelefon telefon, IMailversand mail, Datenbank datenbank, TimeProvider uhr) {
 
     /// <summary>Gesichert wird jede Nacht. Ein Ausfall soll am nächsten Vormittag auffallen.</summary>
     private static readonly TimeSpan SicherungHoechstens = TimeSpan.FromHours(34);
@@ -35,8 +35,7 @@ public sealed class Betrieb(
 
     /// <summary>Das Sicherungsskript setzt nach jeder geprüften Sicherung den Zeitstempel dieser Datei neben der Datenbank.</summary>
     private Betriebspunkt Sicherung() {
-        var pfad = Path.Combine(umgebung.ContentRootPath, konfiguration["Datenbank"] ?? "daten/sendhelp.db");
-        var datei = new FileInfo(Path.Combine(Path.GetDirectoryName(pfad)!, "letzte-sicherung"));
+        var datei = new FileInfo(datenbank.Sicherungsmarke);
         return !datei.Exists ? new("Sicherung", null, "Noch keine Rückmeldung")
             : Jetzt - datei.LastWriteTimeUtc > SicherungHoechstens ? new("Sicherung", false, "Überfällig, zuletzt", datei.LastWriteTimeUtc)
             : new("Sicherung", true, "Gesichert und geprüft", datei.LastWriteTimeUtc);

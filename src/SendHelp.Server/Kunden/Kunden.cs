@@ -223,6 +223,15 @@ public sealed partial class Kunden(Datenbank datenbank) {
         return db.Zeilen("SELECT id, projekt FROM kunden WHERE projekt IS NOT NULL", z => (z.GetInt64(0), z.GetString(1))).ToDictionary();
     }
 
+    /// <summary>
+    /// Löst den Kunden vom angebundenen Programm. Seine Stammdaten gehören danach wieder SendHelp. Das andere Programm
+    /// kann ihn erneut verknüpfen, solange er dort noch zugeordnet ist.
+    /// </summary>
+    public bool FremdLoesen(long id) {
+        using var db = datenbank.Oeffnen();
+        return db.Ausfuehren("UPDATE kunden SET fremd_id = NULL WHERE id = $id AND fremd_id IS NOT NULL", ("$id", id)) == 1;
+    }
+
     public void ProjektSetzen(long id, string? projekt) {
         using var db = datenbank.Oeffnen();
         db.Ausfuehren("UPDATE kunden SET projekt = $projekt WHERE id = $id", ("$id", id), ("$projekt", Leer(projekt)));
