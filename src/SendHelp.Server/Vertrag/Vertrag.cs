@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace SendHelp.Server.Vertrag;
 
-// Datenklassen der Schnittstelle /api/v1. SendHelp und GetHelp haben eine eigene Fassung in SendHelp.Vertrag:
+// Datenklassen der Schnittstelle /api/v1. SendHelp und GetHelp haben eine eigene Fassung in netSendHelpClasses:
 // Neue Felder gehören in beide, ältere Clients müssen weiter passen.
 // Alle Zeiten sind UTC.
 

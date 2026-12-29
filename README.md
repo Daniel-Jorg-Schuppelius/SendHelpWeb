@@ -32,8 +32,8 @@ antwortet ohne Anmeldung.
 
 ## Schnittstelle ändern
 
-SendHelp und GetHelp haben ihre eigene Fassung der Datenklassen (`src/SendHelp.Vertrag` in SendHelp). Neue Felder gehören deshalb in
-beide Repositories. Bei den Kunden laufen auch ältere Programme: Felder nur ergänzen und nie umbenennen. Die Tests von SendHelp und GetHelp
+SendHelp und GetHelp haben eine eigene Fassung der Datenklassen in
+[netSendHelpClasses](https://github.com/Daniel-Jorg-Schuppelius/netSendHelpClasses). Neue Felder gehören deshalb in beide Repositories. Bei den Kunden laufen auch ältere Programme: Felder nur ergänzen und nie umbenennen. Die Tests von SendHelp und GetHelp
 sprechen mit dem echten Dienst aus diesem Repository und fallen auf, wenn beide nicht mehr zusammenpassen.
 
 ## Aussehen der Weboberfläche ändern
