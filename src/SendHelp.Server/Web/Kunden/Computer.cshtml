@@ -20,6 +20,9 @@
         <a href="@Adresse("still")" aria-current="@(Model.Art == "still" ? "page" : null)">Lange nicht gesehen <span>@Model.Stille</span></a>
         <a href="@Adresse("veraltet")" aria-current="@(Model.Art == "veraltet" ? "page" : null)">GetHelp veraltet <span>@Model.Veraltete</span></a>
         <a href="@Adresse("gesperrt")" aria-current="@(Model.Art == "gesperrt" ? "page" : null)">Gesperrt <span>@Model.Gesperrte</span></a>
+        @if (Model.Stillgelegte > 0 || Model.Art == "stillgelegt") {
+            <a href="@Adresse("stillgelegt")" aria-current="@(Model.Art == "stillgelegt" ? "page" : null)">Stillgelegt <span>@Model.Stillgelegte</span></a>
+        }
     </nav>
     <form method="get" action="/computer" class="reihe">
         @if (Model.Art is not null) {<input type="hidden" name="art" value="@Model.Art">}
@@ -32,7 +35,7 @@
     </form>
 </div>
 @if (Model.Liste.Count == 0) {
-    <p class="leer">@(Model.Gefiltert ? "Dazu gibt es keinen Computer." : Model.Art switch { "auffaellig" => "Kein Computer ist auffällig.", "still" => $"Alle Computer haben sich in den letzten {ComputerModel.StillTage} Tagen gemeldet.", "veraltet" => "Alle Computer haben die neueste Version von GetHelp.", "gesperrt" => "Kein Computer ist gesperrt.", _ => "Noch kein Computer angemeldet." })</p>
+    <p class="leer">@(Model.Gefiltert ? "Dazu gibt es keinen Computer." : Model.Art switch { "auffaellig" => "Kein Computer ist auffällig.", "still" => $"Alle Computer haben sich in den letzten {ComputerModel.StillTage} Tagen gemeldet.", "veraltet" => "Alle Computer haben die neueste Version von GetHelp.", "gesperrt" => "Kein Computer ist gesperrt.", "stillgelegt" => "Kein Computer ist stillgelegt.", _ => "Noch kein Computer angemeldet." })</p>
 } else {
     <form method="post" id="sammel" asp-page-handler="Sammel">
         <input type="hidden" name="zurueck" value="@Adresse(Model.Art)">
@@ -48,6 +51,7 @@
                         <th scope="row" class="fest"><a href="/computer/@c.PlatzId">@c.Rechner</a><small>@c.Benutzer@(inv?.Standort is { } ort ? $" · {ort}" : "")</small></th>
                         <td data-name="Kunde"><a href="/kunden/@c.KundeId">@c.Kunde</a></td>
                         <td data-name="Hinweise">
+                            @if (c.Stillgelegt) {<span class="marke">Stillgelegt</span>}
                             @if (c.Gesperrt) {<span class="marke">Gesperrt</span>}
                             @if (Model.Still(c)) {<span class="marke stoert">Lange nicht gesehen</span>}
                             @if (Model.Veraltet(c)) {<span class="marke">GetHelp veraltet</span>}
@@ -67,6 +71,11 @@
         <p>Mit den Ausgewählten:</p>
         <button form="sammel" name="aktion" value="sperren">Sperren</button>
         <button form="sammel" name="aktion" value="freigeben">Freigeben</button>
+        @if (Model.Art == "stillgelegt") {
+            <button form="sammel" name="aktion" value="aktivieren">Wieder aktivieren</button>
+        } else {
+            <button form="sammel" name="aktion" value="stilllegen" title="Nimmt die Computer aus Listen und Suche und sperrt das Melden, ohne etwas zu löschen">Stilllegen</button>
+        }
         @if (Model.Kunden.Count > 1) {
             <select form="sammel" name="ziel" aria-label="Richtiger Kunde">
                 <option value="">Anderer Kunde</option>
@@ -75,5 +84,5 @@
             <button form="sammel" name="aktion" value="umhaengen">Umhängen</button>
         }
     </div>
-    <p class="leise">Laufwerke, Windows und Hinweise stammen aus der letzten Meldung des Computers. Kam lange keine, sind sie alt oder fehlen. GetHelp gilt als veraltet, sobald ein anderer Computer schon eine neuere Version hat. Die Garantie erscheint, wenn sie abgelaufen ist oder in den nächsten @ComputerModel.GarantieTage Tagen endet.</p>
+    <p class="leise">Laufwerke, Windows und Hinweise stammen aus der letzten Meldung des Computers. Kam lange keine, sind sie alt oder fehlen. GetHelp gilt als veraltet, sobald ein anderer Computer schon eine neuere Version hat. Die Garantie erscheint, wenn sie abgelaufen ist oder in den nächsten @ComputerModel.GarantieTage Tagen endet. Stillgelegte Computer und die stillgelegter Kunden stehen nur unter „Stillgelegt“.</p>
 }

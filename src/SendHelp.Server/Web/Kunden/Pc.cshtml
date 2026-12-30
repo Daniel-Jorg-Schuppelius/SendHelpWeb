@@ -38,11 +38,12 @@
     <section class="karte">
         <h2>Zustand</h2>
         <p class="marken">
+            @if (pc.Stillgelegt) {<span class="marke">Stillgelegt</span>}
             @if (pc.Gesperrt) {<span class="marke">Gesperrt</span>}
             @if (Model.Still) {<span class="marke stoert">Lange nicht gesehen</span>}
             @if (Model.Veraltet) {<span class="marke">GetHelp veraltet</span>}
             @foreach (var hinweis in hinweise) {<span class="marke @(hinweis.StartsWith("Laufwerk ", StringComparison.Ordinal) ? "arbeitsunfaehig" : "stoert")">@hinweis</span>}
-            @if (hinweise.Count == 0 && !Model.Veraltet && !Model.Still && !pc.Gesperrt && c.Stand is not null) {<span class="marke gut">Nichts auffällig</span>}
+            @if (hinweise.Count == 0 && !Model.Veraltet && !Model.Still && !pc.Gesperrt && !pc.Stillgelegt && c.Stand is not null) {<span class="marke gut">Nichts auffällig</span>}
         </p>
         @if (c.Laufwerke.Count > 0) {<partial name="_Laufwerke" model="c.Laufwerke" />}
         <dl class="angaben">
@@ -50,6 +51,12 @@
             <dt>GetHelp</dt><dd>@(pc.Version?.ToString() ?? "bis 0.11")</dd>
             <dt>Angaben vom</dt><dd>@(c.Stand is { } stand ? Ansicht.Zeit(stand) : "Noch keine Meldung mit Systemangaben")</dd>
             <dt>Eingerichtet</dt><dd>@Ansicht.Zeit(pc.Benutzer.Min(b => b.AngelegtUm))</dd>
+            @foreach (var t in Model.Tausch) {
+                var hier = string.Equals(t.Alt, pc.Rechner, StringComparison.OrdinalIgnoreCase);
+                var (name, ziel) = hier ? (t.Neu, t.NeuPlatz) : (t.Alt, t.AltPlatz);
+                <dt>@(hier ? "Ersetzt durch" : "Nachfolger von")</dt>
+                <dd>@if (ziel is not null) {<a href="/computer/@ziel">@name</a>} else {@name}, @Ansicht.Zeit(t.Um)</dd>
+            }
         </dl>
         <p class="leise">Laufwerke, Windows und Hinweise stammen aus der letzten Meldung dieses Computers und verschwinden mit ihr.</p>
     </section>
@@ -70,6 +77,7 @@
             @foreach (var b in pc.Benutzer) {
                 <li class="@(b.Gesperrt ? "gesperrt" : null)">
                     <div><b>@b.Benutzer</b> @if (b.Gesperrt) {<span class="marke">Gesperrt</span>}
+                        @if (Model.Personen.GetValueOrDefault(b.Benutzer) is { } person) {<small>@person.Name@(person.Aufgabe is null ? "" : $", {person.Aufgabe}")@if (Ansicht.Telefonlink(person.Telefon) is { } nummer) {<text>, </text><a href="@nummer">@person.Telefon</a>}</small>}
                         <small>Seit @Ansicht.Zeit(b.AngelegtUm), zuletzt verbunden @Ansicht.Zeit(b.ZuletztUm), @(Model.Meldungszahl.GetValueOrDefault(b.Id) is var n && n == 1 ? "1 Meldung" : $"{n} Meldungen")</small></div>
                     <div class="knoepfe">
                         <form method="post" asp-page-handler="Sperren">
@@ -81,7 +89,7 @@
                 </li>
             }
         </ul>
-        <p class="leise">Jeder, der sich an diesem Computer bei Windows anmeldet und GetHelp startet, steht hier einmal. Eine Sperre gilt nur für diesen Benutzer an diesem Computer.</p>
+        <p class="leise">Jeder, der sich an diesem Computer bei Windows anmeldet und GetHelp startet, steht hier einmal. Eine Sperre gilt nur für diesen Benutzer an diesem Computer. Wer hinter einem Benutzer steckt, trägst du in der <a href="/kunden/@pc.KundeId?reiter=benutzer">Kundenakte unter „Benutzer“</a> ein.</p>
     </section>
     <section class="karte">
         <h2 id="zugang">Zugang</h2>
@@ -90,6 +98,23 @@
                 <div><b>@(pc.Gesperrt ? "Der Computer ist gesperrt" : "Der Computer darf melden")</b><small>@(pc.Gesperrt ? "Niemand kann von hier etwas melden." : "Sperren gilt sofort für alle Benutzer, etwa bei einem verlorenen Notebook.")</small></div>
                 <form method="post" asp-page-handler="PcSperren"><button name="sperren" value="@(pc.Gesperrt ? "false" : "true")">@(pc.Gesperrt ? "Computer freigeben" : "Computer sperren")</button></form>
             </li>
+            <li>
+                <div><b>@(pc.Stillgelegt ? "Der Computer ist stillgelegt" : "Nicht mehr im Einsatz?")</b><small>@(pc.Stillgelegt ? "Er fehlt in Listen und Suche und kann nichts melden. Alles Bisherige ist noch da." : "Stilllegen nimmt ihn aus Listen und Suche und sperrt das Melden, ohne etwas zu löschen.")</small></div>
+                <form method="post" asp-page-handler="Stilllegen"><button name="stilllegen" value="@(pc.Stillgelegt ? "false" : "true")">@(pc.Stillgelegt ? "Wieder aktivieren" : "Stilllegen")</button></form>
+            </li>
+            @if (!pc.Stillgelegt && Model.Nachfolger.Count > 0) {
+                <li>
+                    <form method="post" asp-page-handler="Ersetzen" class="reihe">
+                        <label class="breit">Wurde ersetzt durch
+                            <select name="neu" required>
+                                <option value="">Bitte wählen</option>
+                                @foreach (var n in Model.Nachfolger) {<option value="@n.Id">@n.Rechner</option>}
+                            </select>
+                        </label>
+                        <button>Ersetzen</button>
+                    </form>
+                </li>
+            }
             @if (Model.Andere.Count > 0) {
                 <li>
                     <form method="post" asp-page-handler="Umhaengen" class="reihe">
@@ -110,7 +135,7 @@
                 </li>
             }
         </ul>
-        <p class="leise">Beim Umhängen wandern Benutzer, Meldungen, deren Termine und die noch nicht abgerechneten Zeiten mit; GetHelp bleibt angemeldet.@(Model.Geraete.Count == 0 ? " Dieser Computer stammt aus der Zeit vor den PC-Zugängen: Gelöscht wird er, indem du seine Benutzer löschst." : "")</p>
+        <p class="leise">Beim Ersetzen wandern die Meldungen, Standort und Notiz zum neuen Computer, dieser hier wird stillgelegt, und beide merken sich den Tausch. Seriennummer und Garantie bleiben beim alten Gerät. Beim Umhängen wandern Benutzer, Meldungen, deren Termine und die noch nicht abgerechneten Zeiten mit; GetHelp bleibt angemeldet.@(Model.Geraete.Count == 0 ? " Dieser Computer stammt aus der Zeit vor den PC-Zugängen: Gelöscht wird er, indem du seine Benutzer löschst." : "")</p>
     </section>
 </div>
 <section class="karte mt-5">

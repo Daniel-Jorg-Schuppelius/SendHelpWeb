@@ -25,13 +25,14 @@ public sealed class ComputerModel(Kunden kunden, Inventar inventar, Pcaktionen a
     public int Stille { get; private set; }
     public int Veraltete { get; private set; }
     public int Gesperrte { get; private set; }
+    public int Stillgelegte { get; private set; }
     public Version? Neueste { get; private set; }
     public IReadOnlyList<Kunde> Kunden { get; private set; } = [];
     public IReadOnlyList<Computerzeile> Liste { get; private set; } = [];
 
-    public bool Still(Computerzeile c) => !c.Gesperrt && ansicht.Jetzt.UtcDateTime - c.ZuletztUm > TimeSpan.FromDays(StillTage);
+    public bool Still(Computerzeile c) => !c.Gesperrt && !c.Stillgelegt && ansicht.Jetzt.UtcDateTime - c.ZuletztUm > TimeSpan.FromDays(StillTage);
 
-    public bool Veraltet(Computerzeile c) => !c.Gesperrt && Neueste is not null && (c.Version is null || c.Version < Neueste);
+    public bool Veraltet(Computerzeile c) => !c.Gesperrt && !c.Stillgelegt && Neueste is not null && (c.Version is null || c.Version < Neueste);
 
     public Inventarangaben? Inventar(Computerzeile c) => _inventar.GetValueOrDefault((c.KundeId, c.Rechner.ToUpperInvariant()));
 
@@ -39,17 +40,20 @@ public sealed class ComputerModel(Kunden kunden, Inventar inventar, Pcaktionen a
         a?.GarantieBis is { } text && DateOnly.TryParseExact(text, "yyyy-MM-dd", out var tag) && tag <= ansicht.Heute.AddDays(GarantieTage) ? tag : null;
 
     public void OnGet(string? art, long? kunde, string? suche, int? geaendert = null) {
-        Art = art is "auffaellig" or "still" or "veraltet" or "gesperrt" ? art : null;
+        Art = art is "auffaellig" or "still" or "veraltet" or "gesperrt" or "stillgelegt" ? art : null;
         Suche = string.IsNullOrWhiteSpace(suche) ? null : suche.Trim();
-        Kunden = kunden.Liste();
+        Kunden = kunden.Liste(mitStillgelegten: Art == "stillgelegt");
         Kunde = kunde is { } id && Kunden.Any(k => k.Id == id) ? id : null;
         Hinweis = geaendert switch { null => null, 0 => "Nichts geändert: Wähl erst Computer aus.", 1 => "1 Computer geändert.", var n => $"{n} Computer geändert." };
         _inventar = inventar.Alle();
         Neueste = kunden.NeuesteVersion();
         // Die Zahlen an den Reitern gelten für Kunde und Suche, damit sie zur Liste darunter passen.
-        var alle = kunden.Computeruebersicht().Where(c => (Kunde is null || c.KundeId == Kunde) && (Suche is null || Passt(c))).ToList();
-        (Alle, Auffaellige, Stille, Veraltete, Gesperrte) = (alle.Count, alle.Count(c => c.Daten.Auffaellig.Count > 0), alle.Count(Still), alle.Count(Veraltet), alle.Count(c => c.Gesperrt));
-        Liste = [.. alle.Where(c => Art switch { "auffaellig" => c.Daten.Auffaellig.Count > 0, "still" => Still(c), "veraltet" => Veraltet(c), "gesperrt" => c.Gesperrt, _ => true })];
+        var passende = kunden.Computeruebersicht().Where(c => (Kunde is null || c.KundeId == Kunde) && (Suche is null || Passt(c))).ToList();
+        // Stillgelegtes steht nur auf seinem eigenen Reiter: Sonst stünde jeder ersetzte PC ewig unter "Lange nicht gesehen".
+        var alle = passende.Where(c => !c.Stillgelegt).ToList();
+        (Alle, Auffaellige, Stille, Veraltete, Gesperrte, Stillgelegte) = (alle.Count, alle.Count(c => c.Daten.Auffaellig.Count > 0), alle.Count(Still), alle.Count(Veraltet), alle.Count(c => c.Gesperrt), passende.Count - alle.Count);
+        Liste = Art == "stillgelegt" ? [.. passende.Where(c => c.Stillgelegt)]
+            : [.. alle.Where(c => Art switch { "auffaellig" => c.Daten.Auffaellig.Count > 0, "still" => Still(c), "veraltet" => Veraltet(c), "gesperrt" => c.Gesperrt, _ => true })];
     }
 
     private bool Passt(Computerzeile c) {
@@ -78,6 +82,10 @@ public sealed class ComputerModel(Kunden kunden, Inventar inventar, Pcaktionen a
             switch (aktion) {
                 case "sperren" or "freigeben":
                     aktionen.Sperren(User, pc, aktion == "sperren");
+                    geaendert++;
+                    break;
+                case "stilllegen" or "aktivieren":
+                    aktionen.Stilllegen(User, pc, aktion == "stilllegen");
                     geaendert++;
                     break;
                 case "umhaengen" when ziel is { } neu && aktionen.Umhaengen(User, pc, neu):

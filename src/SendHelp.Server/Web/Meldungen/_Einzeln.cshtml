@@ -1,5 +1,6 @@
 @* Oben, worum es geht und was man tun kann. Darunter die Blätter hinter den Reitern, rechts das Wichtigste auf einen Blick. *@
 @model Einzelansicht
+@inject Kunden Akte
 @{
     var e = Model.Einzelheiten;
     var m = e.Meldung;
@@ -9,7 +10,9 @@
     var eigene = e.Herkunft is not null; // Davon weiß der Kunde nichts, also auch keine Hinweise an ihn.
     var geraet = Ansicht.Geraet(e.Rechner, e.Benutzer);
     var auffaellig = Model.Computer?.Auffaellig.Where(h => !h.StartsWith("Laufwerk ", StringComparison.Ordinal)) ?? [];
-    var nummern = new[] { (Wer: "Aus der Meldung", Nummer: m.Rueckruf), (Wer: k.Ansprechpartner ?? "Aus der Kundenakte", Nummer: k.Telefon) }
+    // Der Mensch hinter dem Windows-Benutzer, wenn er in der Kundenakte zugeordnet ist.
+    var person = e.Rechner.Length > 0 ? Akte.Benutzerpersonen(e.KundeId).GetValueOrDefault(e.Benutzer) : null;
+    var nummern = new[] { (Wer: "Aus der Meldung", Nummer: m.Rueckruf), (Wer: person?.Name ?? "", Nummer: person?.Telefon), (Wer: k.Ansprechpartner ?? "Aus der Kundenakte", Nummer: k.Telefon) }
         .Select(n => (n.Wer, n.Nummer, Link: Ansicht.Telefonlink(n.Nummer))).Where(n => n.Link is not null).DistinctBy(n => n.Link).ToList();
     var ziele = Model.Zugaenge.Where(z => z.Adresse() is not null).ToList();
     // Blau ist nur der nächste sinnvolle Schritt.
@@ -79,7 +82,7 @@
                 @if (!offen) {
                     <form method="post" asp-page="/Meldungen/Meldung" asp-page-handler="WiederOeffnen" asp-route-id="@m.Id"><button title="Die Meldung ist doch nicht erledigt. Der Kunde sieht sie wieder als offen.">Wieder öffnen</button></form>
                 }
-            <a class="knopf" href="/meldung/@m.Id/aendern" title="Dringlichkeit, Kunde und Computer korrigieren oder die Meldung löschen">Ändern</a>
+            <a class="knopf" href="/meldung/@m.Id/aendern" title="Dringlichkeit, Kategorie, Kunde und Computer korrigieren, mit einer anderen Meldung zusammenführen oder löschen">Ändern</a>
             <details class="menue abschliessen" open="@Model.BeimAbschluss">
                 <summary class="knopf @(offen && eigene ? "haupt" : null)">@Symbol.Zeichnen(offen ? "haken" : "blatt")@(offen ? "Erledigt" : "Notiz")</summary>
                 <form method="post" asp-page="/Meldungen/Meldung" asp-page-handler="Abschliessen" asp-route-id="@m.Id" id="abschluss" class="flaeche formular">
@@ -145,7 +148,9 @@
                 </div>
                 <div>
                     <h2>Meldung und Notiz</h2>
-                    <blockquote><small>@(eigene ? "Von dir notiert" : "Meldung des Kunden")</small>@m.Text</blockquote>
+                    <blockquote><small>@(eigene ? "Von dir notiert" : "Meldung des Kunden")@(person is null ? "" : $", {person.Name}")</small>@m.Text</blockquote>
+                    @if (e.Kategorie is not null) {<p class="marken"><span class="marke">@e.Kategorie</span></p>}
+                    @if (e.GehoertZu is { } zu) {<p>Diese Meldung ist in einer anderen aufgegangen. <a href="/meldung/@zu">Zur gemeinsamen Meldung</a></p>}
                     @if (m.Hinweis is not null) {
                         <blockquote><small>Dein Hinweis an den Kunden</small>@m.Hinweis</blockquote>
                     }
@@ -163,7 +168,7 @@
                         <h2>Computer</h2>
                         <dl class="angaben">
                             <dt>Name</dt><dd><b>@e.Rechner</b></dd>
-                            <dt>Benutzer</dt><dd>@e.Benutzer</dd>
+                            <dt>Benutzer</dt><dd>@e.Benutzer@if (person is not null) {<small>@person.Name@(person.Aufgabe is null ? "" : $", {person.Aufgabe}")@(person.Telefon is null ? "" : $", {person.Telefon}")</small>}</dd>
                             @foreach (var z in Model.Zugaenge) {
                                 <dt>@z.Programm()</dt><dd>@z.LesbareId()@if (z.Name != z.Programm()) {<small>@z.Name</small>}@if (z.Hinweis is not null) {<small class="warnung">@z.Hinweis</small>}</dd>
                             }

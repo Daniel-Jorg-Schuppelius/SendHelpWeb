@@ -10,13 +10,14 @@ public sealed class Bestaetigung(Anmeldung anmeldung, Anmeldebremse bremse, Time
     private readonly Lock _schloss = new();
 
     /// <returns>Was dagegen spricht, oder null.</returns>
-    public string? Fehler(HttpContext http, string? code) {
+    /// <param name="auchNotcode">Ob auch ein Wiederherstellungscode gilt, siehe <see cref="Anmeldung.CodePruefen"/>.</param>
+    public string? Fehler(HttpContext http, string? code, bool auchNotcode = false) {
         var adresse = http.Connection.RemoteIpAddress;
         if (!bremse.Versuchen(adresse)) {
             return "Zu viele Fehlversuche. Bitte in einer Viertelstunde noch einmal versuchen.";
         }
         var name = http.User.Identity?.Name ?? "";
-        if (!anmeldung.CodePruefen(name, code ?? "")) {
+        if (!anmeldung.CodePruefen(name, code ?? "", auchNotcode)) {
             if (ZuOftFalsch(name)) {
                 // Die Sitzung gilt als nicht mehr vertrauenswürdig. Der echte Betreuer meldet sich einfach neu an.
                 anmeldung.SitzungenBeenden(name);

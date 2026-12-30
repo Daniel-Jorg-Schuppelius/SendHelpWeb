@@ -67,7 +67,7 @@ public sealed class Kundencodes(Datenbank datenbank, TimeProvider uhr) {
 
     /// <summary>Der Kunde zu einem gültigen Code, innerhalb der laufenden Anmeldung.</summary>
     internal (long Id, string Name, long Code) KundeZu(SqliteConnection db, string kundencode) {
-        var kunde = db.Zeilen("SELECT k.id, k.name, c.id FROM codes c JOIN kunden k ON k.id = c.kunde_id WHERE c.hash = $hash AND c.gueltig_bis > $jetzt",
+        var kunde = db.Zeilen("SELECT k.id, k.name, c.id FROM codes c JOIN kunden k ON k.id = c.kunde_id WHERE c.hash = $hash AND c.gueltig_bis > $jetzt AND k.stillgelegt_um IS NULL",
             z => (z.GetInt64(0), z.GetString(1), z.GetInt64(2)),
             ("$hash", Schluessel.HashKundencode(kundencode)), ("$jetzt", Jetzt.Millisekunden()));
         return kunde.Count == 1 ? kunde[0] : throw ApiFehler.KeinZugang("Der Kundencode ist ungültig oder abgelaufen.");

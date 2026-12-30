@@ -370,6 +370,38 @@ public sealed class Datenbank {
         );
         CREATE INDEX aenderungen_um ON aenderungen(um);
         """,
+        // Rollen, Wiederherstellungscodes, Stilllegen, Gerätetausch, Kategorien und zusammengeführte Meldungen, Benutzer als
+        // Ansprechpartner, Versionen von Empfängern und Anbindungen. Wer schon Betreuer ist, bleibt Verwalter.
+        // Benutzer und getauschte PCs hängen wie das Inventar am Namen beim Kunden.
+        """
+        ALTER TABLE betreuer ADD COLUMN verwalter INTEGER NOT NULL DEFAULT 1;
+        CREATE TABLE notcodes (
+            betreuer_id INTEGER NOT NULL REFERENCES betreuer(id) ON DELETE CASCADE,
+            hash TEXT NOT NULL,
+            PRIMARY KEY (betreuer_id, hash)
+        );
+        ALTER TABLE kunden ADD COLUMN stillgelegt_um INTEGER;
+        ALTER TABLE arbeitsplaetze ADD COLUMN stillgelegt_um INTEGER;
+        ALTER TABLE geraete ADD COLUMN stillgelegt_um INTEGER;
+        CREATE TABLE geraetetausch (
+            kunde_id INTEGER NOT NULL REFERENCES kunden(id) ON DELETE CASCADE,
+            alt TEXT NOT NULL COLLATE NOCASE,
+            neu TEXT NOT NULL COLLATE NOCASE,
+            um INTEGER NOT NULL,
+            PRIMARY KEY (kunde_id, alt)
+        );
+        CREATE TABLE kategorien (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE);
+        ALTER TABLE meldungen ADD COLUMN kategorie_id INTEGER REFERENCES kategorien(id) ON DELETE SET NULL;
+        ALTER TABLE meldungen ADD COLUMN gehoert_zu TEXT;
+        CREATE TABLE benutzerpersonen (
+            kunde_id INTEGER NOT NULL REFERENCES kunden(id) ON DELETE CASCADE,
+            benutzer TEXT NOT NULL COLLATE NOCASE,
+            person_id INTEGER NOT NULL REFERENCES ansprechpartner(id) ON DELETE CASCADE,
+            PRIMARY KEY (kunde_id, benutzer)
+        );
+        ALTER TABLE empfaenger ADD COLUMN version TEXT;
+        ALTER TABLE anbindungen ADD COLUMN programm TEXT;
+        """,
     ];
 
     private readonly string _verbindung;

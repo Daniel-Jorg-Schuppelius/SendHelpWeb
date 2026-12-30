@@ -15,10 +15,16 @@ public sealed class LoeschenModel(
     /// <summary>Was eigens angehakt werden muss, weil es sich nicht wiederbeschaffen lässt. Null, wenn nichts davon betroffen ist.</summary>
     public string? Ausdruecklich { get; private set; }
 
-    public IActionResult OnGet(string art, long id) => Laden(art, id) ? Page() : NotFound();
+    /// <summary>Kunden, Betreuer, Empfänger und Anbindungen löscht nur ein Verwalter. PCs und Benutzer räumt jeder Betreuer auf.</summary>
+    private bool Erlaubt(string art) => art is "computer" or "pc" || User.Verwalter();
+
+    public IActionResult OnGet(string art, long id) => !Erlaubt(art) ? Forbid() : Laden(art, id) ? Page() : NotFound();
 
     /// <param name="name">Was auf der Seite stand. Nummern vergibt die Datenbank nach dem Löschen neu.</param>
     public IActionResult OnPost(string art, long id, string? name, string? code, bool ausdruecklich) {
+        if (!Erlaubt(art)) {
+            return Forbid();
+        }
         if (!Laden(art, id) || name != Name) {
             return NotFound();
         }
@@ -71,7 +77,7 @@ public sealed class LoeschenModel(
             case "computer" when arbeitsplaetze.Liste().Find(a => a.Id == id) is { } a: {
                 var u = loeschung.ArbeitsplatzUmfang(id);
                 (Titel, Name) = ("Computer löschen", $"{a.Rechner}, {a.Benutzer} ({a.Kunde})");
-                Zurueck = kunden.Liste().Find(k => k.Name == a.Kunde) is { } k ? $"/kunden/{k.Id}" : "/kunden";
+                Zurueck = kunden.Liste(mitStillgelegten: true).Find(k => k.Name == a.Kunde) is { } k ? $"/kunden/{k.Id}" : "/kunden";
                 Folgen = [$"Meldungen: {u.Meldungen}, davon {u.Offene} offen", "Der Zugang gilt sofort nicht mehr.", "Erfasste Zeiten bleiben beim Kunden."];
                 return true;
             }

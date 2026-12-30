@@ -22,7 +22,7 @@ public sealed partial class VerwaltungRundTests : Webtest {
     [System.Text.RegularExpressions.GeneratedRegex("<code>([^<]+)</code>")]
     private static partial System.Text.RegularExpressions.Regex Einmaliges();
 
-    private static readonly string[] Seiten = ["/verwaltung", "/betreuer", "/empfaenger", "/anbindungen", "/einstellungen", "/servicezeiten", "/bausteine", "/zugriffe", "/protokoll"];
+    private static readonly string[] Seiten = ["/verwaltung", "/betreuer", "/empfaenger", "/anbindungen", "/einstellungen", "/servicezeiten", "/bausteine", "/kategorien", "/zugriffe", "/protokoll"];
 
     private static void Enthaelt(string text, params string[] teile) => Assert.All(teile, t => Assert.Contains(t, text, StringComparison.Ordinal));
 
@@ -151,7 +151,7 @@ public sealed partial class VerwaltungRundTests : Webtest {
         Assert.Null(meldungen.Zustaendig(zweite));
 
         var csv = Encoding.UTF8.GetString(await _browser.GetByteArrayAsync("/meldungen?handler=Csv&alle=true"));
-        Assert.StartsWith("\uFEFFEingegangen;Kunde;Computer;Benutzer;Dringlichkeit;Stand;Stand seit;Zuständig;Minuten;Text;Notiz", csv, StringComparison.Ordinal);
+        Assert.StartsWith("\uFEFFEingegangen;Kunde;Computer;Benutzer;Dringlichkeit;Stand;Stand seit;Zuständig;Kategorie;Minuten;Text;Notiz", csv, StringComparison.Ordinal);
         Assert.Contains("\"Erledigt\"", csv, StringComparison.Ordinal);
         Assert.Contains("\"Anna\"", csv, StringComparison.Ordinal);
         Assert.Contains("\"Outlook öffnet sich nicht.\"", csv, StringComparison.Ordinal);

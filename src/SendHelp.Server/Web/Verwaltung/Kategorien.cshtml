@@ -1,0 +1,54 @@
+@page "/kategorien"
+@model KategorienModel
+@{
+    ViewData["Title"] = "Kategorien";
+    ViewData["Bereich"] = "verwaltung";
+}
+<partial name="_Verwaltungskopf" model='"kategorien"' />
+@if (Model.Fehler is not null) {
+    <p class="fehler" role="alert">@Model.Fehler</p>
+}
+<div class="kopf">
+    <p>Worum es in einer Meldung geht, etwa Drucker, E-Mail oder Netzwerk. Betreuer ordnen Meldungen ein und filtern danach.</p>
+    <details class="menue rechts" open="@(Model.Name is not null)">
+        <summary class="knopf haupt">Kategorie anlegen</summary>
+        <form method="post" class="flaeche formular">
+            <label>Name <input name="name" value="@Model.Name" maxlength="@Kategorien.Zeichen" placeholder="Drucker" required></label>
+            <button class="haupt">Anlegen</button>
+        </form>
+    </details>
+</div>
+@if (Model.Liste.Count == 0) {
+    <p class="leer">Noch keine Kategorie angelegt.</p>
+} else {
+    <div class="karte tabelle">
+        <table class="daten stapel">
+            <thead><tr><th scope="col">Kategorie</th><th scope="col" class="zahl">Meldungen</th><th scope="col"><span class="nur-vorlesen">Aktionen</span></th></tr></thead>
+            <tbody>
+                @foreach (var k in Model.Liste) {
+                    <tr>
+                        <th scope="row">@k.Name</th>
+                        <td data-name="Meldungen" class="zahl">@if (k.Meldungen > 0) {<a href="/meldungen?alle=true&kategorie=@k.Id">@k.Meldungen</a>} else {<span>0</span>}</td>
+                        <td class="knopfzelle">
+                            <div class="knoepfe">
+                                <details class="menue rechts">
+                                    <summary class="knopf">Bearbeiten</summary>
+                                    <div class="flaeche formular">
+                                        <form method="post" class="reihe">
+                                            <input type="hidden" name="id" value="@k.Id">
+                                            <label class="breit">Name <input name="name" value="@k.Name" maxlength="@Kategorien.Zeichen" required></label>
+                                            <button>Umbenennen</button>
+                                        </form>
+                                        <form method="post" asp-page-handler="Loeschen"><button class="gefahr" name="id" value="@k.Id">Löschen</button></form>
+                                        <p class="leise">Beim Löschen bleiben die Meldungen und stehen danach ohne Kategorie da.</p>
+                                    </div>
+                                </details>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+<p class="leise">Der Kunde sieht die Kategorie nie. Eine Meldung ordnest du über „Ändern“ ein oder mehrere zugleich in der Liste der Meldungen.</p>

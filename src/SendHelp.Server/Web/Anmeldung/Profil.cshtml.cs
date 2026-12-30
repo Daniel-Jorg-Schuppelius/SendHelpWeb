@@ -7,6 +7,9 @@ namespace SendHelp.Server.Web;
 public sealed class ProfilModel(Anmeldung anmeldung, Bestaetigung bestaetigung, Aenderungen aenderungen) : PageModel {
     public Betreuerstand Ich { get; private set; } = null!;
     public Einmalig? Neu { get; private set; }
+
+    /// <summary>Frisch erzeugte Wiederherstellungscodes. Sie stehen nur in dieser einen Antwort.</summary>
+    public IReadOnlyList<string> Notcodes { get; private set; } = [];
     public string? Fehler { get; private set; }
     public string? Hinweis { get; private set; }
 
@@ -31,6 +34,25 @@ public sealed class ProfilModel(Anmeldung anmeldung, Bestaetigung bestaetigung, 
     public IActionResult OnPostAndere() {
         anmeldung.AndereSitzungenBeenden(User.Betreuer(), Sitzung.Lesen(HttpContext));
         return RedirectToPage(new { hinweis = "andere" });
+    }
+
+    public IActionResult OnPostNotcodes(string? code) {
+        if ((Fehler = bestaetigung.Fehler(HttpContext, code)) is null) {
+            Notcodes = anmeldung.NotcodesErzeugen(User.Betreuer());
+            aenderungen.Von(User, "Wiederherstellungscodes erzeugt", User.Identity?.Name);
+        }
+        return OnGet();
+    }
+
+    /// <summary>Neues Handy: Hier gilt auch ein Wiederherstellungscode, denn das alte Geheimnis ist dann nicht mehr zur Hand.</summary>
+    public IActionResult OnPostGeheimnis(string? code) {
+        if ((Fehler = bestaetigung.Fehler(HttpContext, code, auchNotcode: true)) is null && anmeldung.GeheimnisErneuern(User.Betreuer(), Sitzung.Lesen(HttpContext)) is { } geheimnis) {
+            var name = User.Identity?.Name ?? "";
+            Neu = new Einmalig($"Neues Geheimnis für {name}", geheimnis, "Es wird nur jetzt angezeigt. Trag es in die Authenticator-App ein, von Hand oder als Adresse: "
+                + $"otpauth://totp/SendHelp:{Uri.EscapeDataString(name)}?secret={geheimnis}&issuer=SendHelp . Das bisherige gilt nicht mehr, alle anderen Sitzungen sind beendet.");
+            aenderungen.Von(User, "Eigene Authenticator-App neu eingerichtet", name);
+        }
+        return OnGet();
     }
 
     public IActionResult OnPostKennwort(string? code) {

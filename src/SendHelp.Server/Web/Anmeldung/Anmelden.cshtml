@@ -11,7 +11,7 @@
     <input type="hidden" name="zurueck" value="@Model.Zurueck">
     <label>Name <input name="name" value="@Model.Name" autocomplete="username" maxlength="256" required></label>
     <label>Kennwort <input name="kennwort" type="password" autocomplete="current-password" maxlength="256" required></label>
-    <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
+    <label>Einmalcode <small>oder ein Wiederherstellungscode</small> <input name="code" autocomplete="one-time-code" maxlength="40" required></label>
     <button class="haupt">Anmelden</button>
 </form>
 </div>

@@ -32,7 +32,7 @@
                     <tr class="@(a.Gesperrt ? "gesperrt" : null)">
                         <th scope="row">@a.Name</th>
                         <td data-name="Stand"><span class="marke @(a.Gesperrt ? null : "gut")">@(a.Gesperrt ? "Gesperrt" : "Freigegeben")</span></td>
-                        <td data-name="Zuletzt abgeholt">@(a.ZuletztUm is { } um ? $"Zuletzt abgeholt {Ansicht.Zeit(um)}" : "Hat noch nie abgeholt")</td>
+                        <td data-name="Zuletzt abgeholt">@(a.ZuletztUm is { } um ? $"Zuletzt abgeholt {Ansicht.Zeit(um)}" : "Hat noch nie abgeholt")@if (a.Programm is not null) {<small>Meldet sich als @a.Programm</small>}</td>
                         <td class="knopfzelle">
                             <div class="knoepfe">
                                 <form method="post" asp-page-handler="AnbindungSperren">

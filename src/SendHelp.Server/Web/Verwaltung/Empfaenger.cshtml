@@ -32,7 +32,7 @@
                     <tr class="@(e.Gesperrt ? "gesperrt" : null)">
                         <th scope="row">@e.Name</th>
                         <td data-name="Stand"><span class="marke @(!e.Gesperrt && Model.Verbunden(e) ? "gut" : null)">@(e.Gesperrt ? "Gesperrt" : Model.Verbunden(e) ? "Verbunden" : "Nicht verbunden")</span></td>
-                        <td data-name="Zuletzt gemeldet">@(e.ZuletztUm is { } um ? Ansicht.Zeit(um) : "Noch nie")</td>
+                        <td data-name="Zuletzt gemeldet">@(e.ZuletztUm is { } um ? Ansicht.Zeit(um) : "Noch nie")<small>SendHelp @(e.Version ?? "ohne Angabe der Version")</small></td>
                         <td data-name="Zählt für">
                             <form method="post" asp-page-handler="Zuordnen" class="reihe" data-sofort>
                                 <input type="hidden" name="id" value="@e.Id">
@@ -76,5 +76,5 @@
             </tbody>
         </table>
     </div>
-    <p class="leise">Was an einem Empfänger erledigt wird, zählt für den Betreuer, dem er zugeordnet ist. Ohne Zuordnung steht im Verlauf niemand dabei.</p>
+    <p class="leise">Was an einem Empfänger erledigt wird, zählt für den Betreuer, dem er zugeordnet ist. Ohne Zuordnung steht im Verlauf niemand dabei. Die Version steht da, sobald das Programm sie mitschickt.</p>
 }

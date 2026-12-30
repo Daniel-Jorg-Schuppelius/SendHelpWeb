@@ -10,11 +10,12 @@
     <p class="fehler" role="alert">@Model.Fehler</p>
 }
 <div class="kopf">
-    <p>Zugänge zur Webübersicht. Ein Betreuer sieht alle Meldungen aller Kunden.</p>
+    <p>Zugänge zur Webübersicht. Jeder Betreuer sieht alle Meldungen aller Kunden; in die Verwaltung kommen nur Verwalter.</p>
     <details class="menue rechts" open="@(Model.Name is not null)">
         <summary class="knopf haupt">Betreuer anlegen</summary>
         <form method="post" asp-page-handler="Anlegen" class="flaeche formular">
             <label>Name <input name="name" value="@Model.Name" maxlength="@Grenzen.Name" required></label>
+            <label class="haken"><input type="checkbox" name="verwalter" value="true"> Verwalter: darf in die Verwaltung und Kunden löschen</label>
             <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
             <button class="haupt">Anlegen</button>
             <p class="leise">Kennwort und Geheimnis des neuen Betreuers erscheinen danach genau einmal: gib sie ihm auf sicherem Weg weiter.</p>
@@ -27,7 +28,7 @@
         <tbody>
             @foreach (var b in Model.Liste) {
                 <tr>
-                    <th scope="row">@b.Name@if (b.Id == Model.Ich) {<small>Das bist du</small>}</th>
+                    <th scope="row">@b.Name @if (b.Verwalter) {<span class="marke">Verwalter</span>}@if (b.Id == Model.Ich) {<small>Das bist du</small>}</th>
                     <td data-name="E-Mail-Adresse">@if (b.Mail is not null) {@b.Mail} else {<span class="leise">Fehlt</span>}</td>
                     <td data-name="Zuletzt angemeldet">@(b.AngemeldetUm is { } um ? Ansicht.Zeit(um) : "Noch nie")
                         @if (b.Sitzungen > 0) {<small><span class="marke gut">@(b.Sitzungen == 1 ? "Angemeldet" : $"{b.Sitzungen}-mal angemeldet")</span></small>}</td>
@@ -51,7 +52,13 @@
                                         <label class="breit">Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required aria-label="Dein Einmalcode, um den Zugang von @b.Name zurückzusetzen"></label>
                                         <button>Zugang zurücksetzen</button>
                                     </form>
-                                    <p class="leise">Vergibt ein neues Kennwort und ein neues Geheimnis und beendet alle Sitzungen, etwa nach einem verlorenen Handy.</p>
+                                    <p class="leise">Vergibt ein neues Kennwort und ein neues Geheimnis und beendet alle Sitzungen, etwa nach einem verlorenen Handy. Seine Wiederherstellungscodes gelten danach nicht mehr.</p>
+                                    <form method="post" asp-page-handler="Rolle" class="reihe">
+                                        <input type="hidden" name="id" value="@b.Id">
+                                        <input type="hidden" name="verwalter" value="@(b.Verwalter ? "false" : "true")">
+                                        <label class="breit">Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required aria-label="Dein Einmalcode, um die Rolle von @b.Name zu ändern"></label>
+                                        <button>@(b.Verwalter ? "Verwalter-Rolle nehmen" : "Zum Verwalter machen")</button>
+                                    </form>
                                     @if (b.Id != Model.Ich) {
                                         <a class="knopf gefahr" href="/loeschen/betreuer/@b.Id">Löschen</a>
                                     } else {
@@ -66,4 +73,4 @@
         </tbody>
     </table>
 </div>
-<p class="leise">Zeiten, Uhr, Termine und Verlauf gehören dem Betreuer, der angemeldet ist. Unter der E-Mail-Adresse landen seine Zeiten in workDiary. Dich selbst kannst du nicht löschen.</p>
+<p class="leise">Zeiten, Uhr, Termine und Verlauf gehören dem Betreuer, der angemeldet ist. Unter der E-Mail-Adresse landen seine Zeiten in workDiary. Dich selbst kannst du nicht löschen. Verwalter öffnen die Verwaltung und löschen Kunden; alle anderen arbeiten mit Meldungen, Kunden, Computern, Terminen und Zeiten.</p>

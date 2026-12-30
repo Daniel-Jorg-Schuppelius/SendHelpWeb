@@ -26,7 +26,7 @@
     }
 </head>
 @if (angemeldet) {
-    var rahmen = Rahmenbau.Bauen(User.Betreuer());
+    var rahmen = Rahmenbau.Bauen(User.Betreuer(), User.Verwalter());
     var wer = User.Identity!.Name ?? "";
     <body class="mit-leiste @(schmal ? "enge-leiste" : null)" data-marke="@rahmen.Marke">
         <header class="leiste">
@@ -41,7 +41,9 @@
                 <hr>
                 <a href="/zeiten" title="Zeiten" aria-current="@Hier("zeiten")">@Symbol.Zeichnen("uhr", "size-5.5")<span>Zeiten</span></a>
                 <a href="/auswertung" title="Auswertung" aria-current="@Hier("auswertung")">@Symbol.Zeichnen("saeulen", "size-5.5")<span>Auswertung</span></a>
-                <a href="/verwaltung" title="Verwaltung" aria-current="@Hier("verwaltung")">@Symbol.Zeichnen("regler", "size-5.5")<span>Verwaltung</span></a>
+                @if (User.Verwalter()) {
+                    <a href="/verwaltung" title="Verwaltung" aria-current="@Hier("verwaltung")">@Symbol.Zeichnen("regler", "size-5.5")<span>Verwaltung</span></a>
+                }
             </nav>
             <button type="button" id="leistenknopf" title="@(schmal ? "Menü breit" : "Menü schmal")" hidden>@Symbol.Zeichnen("einklappen", "size-5.5")<span>@(schmal ? "Menü breit" : "Menü schmal")</span></button>
         </header>

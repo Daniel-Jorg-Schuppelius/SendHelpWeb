@@ -1,7 +1,10 @@
 namespace SendHelp.Server;
 
 /// <param name="Betreuer">Name dessen, für den zählt, was an diesem Empfänger geschieht.</param>
-public sealed record EmpfaengerZeile(long Id, string Name, DateTime? ZuletztUm, bool Gesperrt, long? BetreuerId = null, string? Betreuer = null);
+public sealed record EmpfaengerZeile(long Id, string Name, DateTime? ZuletztUm, bool Gesperrt, long? BetreuerId = null, string? Betreuer = null) {
+    /// <summary>Die Version von SendHelp, wenn der Empfänger sie nennt.</summary>
+    public string? Version { get; init; }
+}
 
 /// <summary>Ein Empfänger, der sich gerade mit gültigem Schlüssel gemeldet hat.</summary>
 /// <param name="BetreuerId">Null, solange er keinem Betreuer zugeordnet ist.</param>
@@ -13,8 +16,8 @@ public sealed class Empfaengerzugaenge(Datenbank datenbank, TimeProvider uhr) {
 
     public List<EmpfaengerZeile> Liste() {
         using var db = datenbank.Oeffnen();
-        return db.Zeilen("SELECT e.id, e.name, e.zuletzt_um, e.gesperrt, e.betreuer_id, b.name AS betreuer FROM empfaenger e LEFT JOIN betreuer b ON b.id = e.betreuer_id ORDER BY e.name",
-            z => new EmpfaengerZeile(z.GetInt64(0), z.GetString(1), z.ZeitOderNull("zuletzt_um"), z.GetInt64(3) != 0, z.IsDBNull(4) ? null : z.GetInt64(4), z.TextOderNull("betreuer")));
+        return db.Zeilen("SELECT e.id, e.name, e.zuletzt_um, e.gesperrt, e.betreuer_id, b.name AS betreuer, e.version FROM empfaenger e LEFT JOIN betreuer b ON b.id = e.betreuer_id ORDER BY e.name",
+            z => new EmpfaengerZeile(z.GetInt64(0), z.GetString(1), z.ZeitOderNull("zuletzt_um"), z.GetInt64(3) != 0, z.IsDBNull(4) ? null : z.GetInt64(4), z.TextOderNull("betreuer")) { Version = z.TextOderNull("version") });
     }
 
     /// <param name="betreuer">Für wen zählt, was am Empfänger geschieht. Null, wenn das noch offen ist.</param>
@@ -74,10 +77,11 @@ public sealed class Empfaengerzugaenge(Datenbank datenbank, TimeProvider uhr) {
 
     /// <summary>Prüft den Schlüssel und merkt sich den Zeitpunkt als Lebenszeichen.</summary>
     /// <returns>Null bei falschem oder gesperrtem Schlüssel.</returns>
-    public Empfaenger? MeldetSich(string schluessel) {
+    /// <param name="version">Die Version von SendHelp, falls das Programm sie nennt.</param>
+    public Empfaenger? MeldetSich(string schluessel, string? version = null) {
         using var db = datenbank.Oeffnen();
-        return db.Zeilen("UPDATE empfaenger SET zuletzt_um = $jetzt WHERE schluessel_hash = $hash AND gesperrt = 0 RETURNING id, betreuer_id",
+        return db.Zeilen("UPDATE empfaenger SET zuletzt_um = $jetzt, version = COALESCE($version, version) WHERE schluessel_hash = $hash AND gesperrt = 0 RETURNING id, betreuer_id",
             z => new Empfaenger(z.GetInt64(0), z.IsDBNull(1) ? null : z.GetInt64(1)),
-            ("$jetzt", Jetzt.Millisekunden()), ("$hash", Schluessel.Hash(schluessel))).FirstOrDefault();
+            ("$jetzt", Jetzt.Millisekunden()), ("$hash", Schluessel.Hash(schluessel)), ("$version", version)).FirstOrDefault();
     }
 }

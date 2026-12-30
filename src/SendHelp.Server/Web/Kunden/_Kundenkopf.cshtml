@@ -9,7 +9,7 @@
     <div class="titelzeile">
         <span class="kuerzel gross" aria-hidden="true">@Ansicht.Kuerzel(k.Name)</span>
         <div class="titel">
-            <h1>@k.Name</h1>
+            <h1>@k.Name @if (k.StillgelegtUm is not null) {<span class="marke">Stillgelegt</span>}</h1>
             <p>
                 @if (k.Ansprechpartner is not null) {<span>@Symbol.Zeichnen("person")@k.Ansprechpartner</span>}
                 @if (k.Telefon is not null) {<span>@Symbol.Zeichnen("telefon")@if (telefon is not null) {<a href="@telefon">@k.Telefon</a>} else {@k.Telefon}</span>}

@@ -19,7 +19,7 @@ public sealed class AnmeldenModel(Anmeldung anmeldung, Anmeldebremse bremse) : P
             return Page();
         }
         if (anmeldung.Anmelden(name ?? "", kennwort ?? "", code ?? "") is not { } sitzung) {
-            Fehler = "Name, Kennwort oder Einmalcode stimmt nicht. Jeder Einmalcode gilt nur einmal.";
+            Fehler = "Name, Kennwort oder Einmalcode stimmt nicht. Jeder Einmalcode und jeder Wiederherstellungscode gilt nur einmal.";
             return Page();
         }
         bremse.Gelungen(adresse);

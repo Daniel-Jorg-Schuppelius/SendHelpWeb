@@ -54,6 +54,19 @@ public sealed class KundeModel(Kunden kunden, Meldungen meldungen, Zeiten zeiten
     public Dictionary<long, int> Meldungszahl => _meldungszahl ??= kunden.MeldungenJePlatz(Kunde.Id);
     private Dictionary<long, int>? _meldungszahl;
 
+    /// <summary>Für das Blatt "Benutzer": welcher Ansprechpartner hinter welchem Windows-Benutzer steckt.</summary>
+    public Dictionary<string, Kontaktperson> Benutzerpersonen => _benutzerpersonen ??= kunden.Benutzerpersonen(Kunde.Id);
+    private Dictionary<string, Kontaktperson>? _benutzerpersonen;
+
+    /// <param name="person">Null löst die Zuordnung.</param>
+    public IActionResult OnPostBenutzerPerson(long id, string? benutzer, long? person) {
+        if (kunden.Lesen(id) is null || string.IsNullOrEmpty(benutzer) || !kunden.Computer(id, mitStillgelegten: true).Exists(c => string.Equals(c.Benutzer, benutzer, StringComparison.OrdinalIgnoreCase))) {
+            return NotFound();
+        }
+        kunden.BenutzerZuordnen(id, benutzer, person);
+        return RedirectToPage(new { id, reiter = "benutzer" });
+    }
+
     /// <summary>Sperrt einen Menschen an allen PCs des Kunden, etwa wenn er das Unternehmen verlässt.</summary>
     public IActionResult OnPostBenutzerSperren(long id, string? benutzer, bool sperren) {
         if (kunden.Lesen(id) is not { } kunde) {

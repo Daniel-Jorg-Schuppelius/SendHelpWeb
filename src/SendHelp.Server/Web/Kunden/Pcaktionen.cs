@@ -6,7 +6,32 @@ namespace SendHelp.Server.Web;
 /// Sperren und Umhängen eines ganzen PCs. Neuere PCs haben einen eigenen Zugang, an dem ihre Benutzer hängen; ältere
 /// bestehen nur aus ihren Benutzern. Für den Betreuer ist beides derselbe Knopf.
 /// </summary>
-public sealed class Pcaktionen(Kunden kunden, Geraete geraete, Arbeitsplaetze arbeitsplaetze, Inventar inventar, Aenderungen aenderungen) {
+public sealed class Pcaktionen(Kunden kunden, Geraete geraete, Arbeitsplaetze arbeitsplaetze, Inventar inventar, Geraetetausch tausch, Aenderungen aenderungen, TimeProvider uhr) {
+    /// <summary>
+    /// Nimmt einen PC aus dem Einsatz, ohne etwas zu löschen: Er fehlt in Listen und Suche und kann nichts melden.
+    /// Aktivieren holt ihn mit allen Benutzern zurück.
+    /// </summary>
+    public void Stilllegen(ClaimsPrincipal wer, Pc pc, bool stilllegen) {
+        DateTime? seit = stilllegen ? uhr.GetUtcNow().UtcDateTime : null;
+        foreach (var geraet in pc.Benutzer.Select(b => b.GeraetId).OfType<long>().Distinct()) {
+            geraete.Stilllegen(pc.KundeId, geraet, seit);
+        }
+        foreach (var b in pc.Benutzer) {
+            arbeitsplaetze.Stilllegen(b.Id, seit);
+        }
+        aenderungen.Von(wer, stilllegen ? "PC stillgelegt" : "PC wieder aktiviert", $"{pc.Rechner} ({pc.Kunde})");
+    }
+
+    /// <summary>Der PC wurde durch einen anderen desselben Kunden abgelöst, siehe <see cref="Geraetetausch"/>.</summary>
+    /// <returns>Falsch, wenn es den Nachfolger nicht gibt oder er einem anderen Kunden gehört.</returns>
+    public bool Ersetzen(ClaimsPrincipal wer, Pc alt, Pc neu) {
+        if (alt.KundeId != neu.KundeId || tausch.Ersetzen(alt.KundeId, alt.Rechner, neu.Rechner) is not { } meldungen) {
+            return false;
+        }
+        aenderungen.Von(wer, "PC ersetzt", $"{alt.Rechner} durch {neu.Rechner} ({alt.Kunde}), {(meldungen == 1 ? "1 Meldung" : $"{meldungen} Meldungen")} übernommen");
+        return true;
+    }
+
     public void Sperren(ClaimsPrincipal wer, Pc pc, bool sperren) {
         foreach (var geraet in pc.Benutzer.Select(b => b.GeraetId).OfType<long>().Distinct()) {
             geraete.Sperren(pc.KundeId, geraet, sperren);

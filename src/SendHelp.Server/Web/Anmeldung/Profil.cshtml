@@ -5,6 +5,13 @@
 }
 <div class="kopf"><h1>Mein Zugang</h1></div>
 <partial name="_Einmalig" model="Model.Neu" />
+@if (Model.Notcodes.Count > 0) {
+    <div class="einmalig" role="status">
+        <b>Wiederherstellungscodes für @Model.Ich.Name</b>
+        @foreach (var c in Model.Notcodes) {<code>@c</code>}
+        <span>Sie werden nur jetzt angezeigt. Druck sie aus oder leg sie in einen Kennwortspeicher, nicht aufs Handy. Jeder gilt einmal; frühere Codes gelten nicht mehr.</span>
+    </div>
+}
 @if (Model.Fehler is not null) {
     <p class="fehler" role="alert">@Model.Fehler</p>
 }
@@ -32,6 +39,23 @@
             <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
             <button>Neues Kennwort erzeugen</button>
         </form>
-        <p class="leise">Das Kennwort erzeugt der Dienst und zeigt es genau einmal: Es gehört in einen Kennwortspeicher. Ein selbst gewähltes gibt es nicht, weil es dem Raten nicht standhielte. Das Geheimnis in deiner Authenticator-App bleibt, alle anderen Sitzungen enden. Ist auch das Handy weg, setzt ein anderer Betreuer deinen Zugang unter „Betreuer“ zurück, oder der Befehl <code>betreuer-zuruecksetzen</code> auf dem Server.</p>
+        <p class="leise">Das Kennwort erzeugt der Dienst und zeigt es genau einmal: Es gehört in einen Kennwortspeicher. Ein selbst gewähltes gibt es nicht, weil es dem Raten nicht standhielte. Das Geheimnis in deiner Authenticator-App bleibt, alle anderen Sitzungen enden. Ist auch das Handy weg, hilft ein Wiederherstellungscode. Ohne den setzt ein Verwalter deinen Zugang unter „Betreuer“ zurück, oder der Befehl <code>betreuer-zuruecksetzen</code> auf dem Server.</p>
+    </section>
+    <section class="karte">
+        <h2 id="notcodes">Wiederherstellungscodes</h2>
+        <p>@(Model.Ich.Notcodes == 0 ? "Du hast noch keine." : Model.Ich.Notcodes == 1 ? "Du hast noch einen. Erzeug bald neue." : $"Du hast noch {Model.Ich.Notcodes} von {Anmeldung.NotcodeZahl}.")</p>
+        <form method="post" asp-page-handler="Notcodes" class="reihe">
+            <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required aria-label="Einmalcode für neue Wiederherstellungscodes"></label>
+            <button>@(Model.Ich.Notcodes == 0 ? "Codes erzeugen" : "Neue Codes erzeugen")</button>
+        </form>
+        <p class="leise">Für den Tag, an dem das Handy weg oder kaputt ist: Beim Anmelden ersetzt ein solcher Code einmal den Einmalcode, das Kennwort brauchst du weiterhin. Danach richtest du hier die Authenticator-App neu ein.</p>
+    </section>
+    <section class="karte">
+        <h2 id="geheimnis">Authenticator-App neu einrichten</h2>
+        <form method="post" asp-page-handler="Geheimnis" class="reihe">
+            <label class="breit">Einmalcode oder Wiederherstellungscode <input name="code" autocomplete="one-time-code" maxlength="40" required></label>
+            <button>Neues Geheimnis erzeugen</button>
+        </form>
+        <p class="leise">Für ein neues Handy. Das bisherige Geheimnis gilt danach nicht mehr, dein Kennwort bleibt, alle anderen Sitzungen enden.</p>
     </section>
 </div>

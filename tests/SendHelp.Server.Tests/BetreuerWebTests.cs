@@ -43,7 +43,8 @@ public sealed partial class BetreuerWebTests : Webtest {
 
         using var anna = Browser();
         Assert.Equal(HttpStatusCode.Redirect, (await AnmeldenAls(anna, "Anna", daten.Groups[1].Value, daten.Groups[2].Value)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await anna.GetAsync("/betreuer")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await anna.GetAsync("/leitstand")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await anna.GetAsync("/betreuer")).StatusCode); // Ohne das Häkchen ist sie kein Verwalter.
     }
 
     [Fact]
@@ -52,7 +53,7 @@ public sealed partial class BetreuerWebTests : Webtest {
         await Angemeldet();
 
         Assert.Equal(HttpStatusCode.Redirect, (await Absenden(_browser, "/betreuer", "/betreuer?handler=Speichern", ("id", "2"), ("name", " Anna Beispiel "), ("mail", "anna@example.org"))).StatusCode);
-        Assert.Equal(new Betreuerkonto(2, "Anna Beispiel", "anna@example.org"), Dienst<Anmeldung>().Lesen(2));
+        Assert.Equal(new Betreuerkonto(2, "Anna Beispiel", "anna@example.org") { Verwalter = true }, Dienst<Anmeldung>().Lesen(2));
 
         Assert.Contains("gibt es schon", await Text(await Absenden(_browser, "/betreuer", "/betreuer?handler=Speichern", ("id", "2"), ("name", "Daniel"), ("mail", ""))), StringComparison.Ordinal);
         Assert.Contains("E-Mail-Adresse stimmt nicht", await Text(await Absenden(_browser, "/betreuer", "/betreuer?handler=Speichern", ("id", "2"), ("name", "Anna"), ("mail", "quatsch"))), StringComparison.Ordinal);

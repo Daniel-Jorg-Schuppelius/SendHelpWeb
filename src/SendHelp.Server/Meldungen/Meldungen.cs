@@ -9,7 +9,13 @@ public sealed record VerlaufZeile(DateTime Um, MeldungsStatus Status, Weg? Per, 
 
 public sealed record MeldungEinzelheiten(
     BetreuerMeldung Meldung, string Rechner, string Benutzer, Diagnose? Diagnose, IReadOnlyList<VerlaufZeile> Verlauf,
-    int Anrufe, DateTime? LetzterAnruf, DateTime? MailUm, long KundeId, string? Notiz, Herkunft? Herkunft, long PlatzId);
+    int Anrufe, DateTime? LetzterAnruf, DateTime? MailUm, long KundeId, string? Notiz, Herkunft? Herkunft, long PlatzId) {
+    public long? KategorieId { get; init; }
+    public string? Kategorie { get; init; }
+
+    /// <summary>Die Meldung, in der diese aufgegangen ist.</summary>
+    public Guid? GehoertZu { get; init; }
+}
 
 /// <summary>Woher eine Meldung kam, die der Betreuer selbst angelegt hat. Der Kunde sieht sie nicht.</summary>
 public enum Herkunft { Telefon, Mail, Persoenlich }
@@ -28,6 +34,11 @@ public sealed record Listenzeile(
     /// <summary>Der Betreuer, der sich um die Meldung kümmert. Null, solange sie niemand übernommen hat.</summary>
     public long? ZustaendigId { get; init; }
     public string? Zustaendig { get; init; }
+    public long? KategorieId { get; init; }
+    public string? Kategorie { get; init; }
+
+    /// <summary>Die Meldung, in der diese aufgegangen ist.</summary>
+    public Guid? GehoertZu { get; init; }
 }
 
 /// <summary>Speichert Meldungen und wacht über die Reihenfolge der Status.</summary>
@@ -266,7 +277,7 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
     /// <param name="suche">Alle Wörter müssen vorkommen, irgendwo in Text, Notiz, Hinweis, Nachrichten, Kunde, Rechner oder Benutzer.</param>
     /// <param name="zeitraum">Eingegangen ab Von und vor Bis, in UTC.</param>
     public List<Listenzeile> Liste(bool nurOffene, long? kunde = null, string? suche = null, (DateTime Von, DateTime Bis)? zeitraum = null, int hoechstens = JeAntwort,
-        Dringlichkeit? dringlichkeit = null, MeldungsStatus? status = null, long? zustaendig = null, bool ohneZustaendigen = false) {
+        Dringlichkeit? dringlichkeit = null, MeldungsStatus? status = null, long? zustaendig = null, bool ohneZustaendigen = false, long? kategorie = null) {
         using var db = datenbank.Oeffnen();
         // Das LIKE von SQLite kennt bei Umlauten keine Groß- und Kleinschreibung.
         db.CreateFunction("passt", (string text, string gesucht) => Kunden.Passt(text, gesucht));
@@ -287,6 +298,7 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
         Wenn(status is not null, "m.status = $status");
         Wenn(zeitraum is not null, "m.eingegangen_um >= $von AND m.eingegangen_um < $bis");
         Wenn(ohneZustaendigen, "m.zustaendig_id IS NULL");
+        Wenn(kategorie is not null, "m.kategorie_id = $kategorie");
         Wenn(zustaendig is not null && !ohneZustaendigen, "m.zustaendig_id = $zustaendig");
         const string dringendesZuerst = """
             CASE WHEN antwort_um IS NOT NULL THEN 0 WHEN m.status = 'Rueckruf' AND m.rueckruf_um < $jetzt THEN 0
@@ -300,7 +312,7 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
             ORDER BY {(nurOffene ? dringendesZuerst : "m.eingegangen_um DESC")} LIMIT $n
             """, ListenzeileLesen, ("$kunde", kunde), ("$suche", suche),
             ("$von", zeitraum?.Von.Millisekunden()), ("$bis", zeitraum?.Bis.Millisekunden()), ("$jetzt", Jetzt.Millisekunden()), ("$n", hoechstens),
-            ("$dringlichkeit", dringlichkeit?.ToString()), ("$status", status?.ToString()), ("$zustaendig", zustaendig));
+            ("$dringlichkeit", dringlichkeit?.ToString()), ("$status", status?.ToString()), ("$zustaendig", zustaendig), ("$kategorie", kategorie));
     }
 
     /// <summary>Was ein PC gemeldet hat, unter allen seinen Benutzern. Das Neueste zuerst.</summary>
@@ -317,6 +329,64 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
         using var db = datenbank.Oeffnen();
         return db.Ausfuehren("UPDATE meldungen SET zustaendig_id = $wer WHERE id = $id AND ($wer IS NULL OR EXISTS (SELECT 1 FROM betreuer WHERE id = $wer))",
             ("$id", id.ToString()), ("$wer", betreuer)) == 1;
+    }
+
+    /// <summary>Ordnet die Meldung ein. Der Kunde und die Empfänger erfahren davon nichts.</summary>
+    /// <param name="kategorie">Null nimmt die Kategorie wieder heraus.</param>
+    /// <returns>Falsch, wenn es Meldung oder Kategorie nicht gibt.</returns>
+    public bool KategorieSetzen(Guid id, long? kategorie) {
+        using var db = datenbank.Oeffnen();
+        return db.Ausfuehren("UPDATE meldungen SET kategorie_id = $was WHERE id = $id AND ($was IS NULL OR EXISTS (SELECT 1 FROM kategorien WHERE id = $was))",
+            ("$id", id.ToString()), ("$was", kategorie)) == 1;
+    }
+
+    /// <summary>
+    /// Zwei Meldungen zur selben Sache: Die eine geht in der anderen auf. Ihre Zeiten, Termine und Uhren wandern mit, ihr Text
+    /// steht danach in der Notiz der anderen. Sie selbst bleibt als erledigt stehen und verweist auf die andere, denn
+    /// GetHelp fragt weiter nach ihrem Stand; der Kunde liest dort, dass sie zusammen bearbeitet wird.
+    /// </summary>
+    /// <param name="quelle">Die Meldung, die aufgeht.</param>
+    /// <returns>Was dagegen spricht, oder null.</returns>
+    public string? Zusammenfuehren(Guid quelle, Guid ziel, long? betreuer) {
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        (long Kunde, MeldungsStatus Status, string Text, string? Notiz, DateTime Um, string Rechner, string Benutzer, bool Aufgegangen)? Lesen(Guid id) =>
+            db.Zeilen(BetreuerSpalten + " WHERE m.id = $id", z => ((long, MeldungsStatus, string, string?, DateTime, string, string, bool)?)(z.GetInt64(z.GetOrdinal("kunde_id")),
+                Enum.Parse<MeldungsStatus>(z.Text("status")), z.Text("text"), z.TextOderNull("notiz"), z.Zeit("eingegangen_um"), z.Text("rechner"), z.Text("benutzer"),
+                !z.IsDBNull(z.GetOrdinal("gehoert_zu"))), ("$id", id.ToString())).FirstOrDefault();
+        if (Lesen(quelle) is not { } q || Lesen(ziel) is not { } z) {
+            return "Eine der beiden Meldungen gibt es nicht mehr.";
+        }
+        if (quelle == ziel || q.Kunde != z.Kunde) {
+            return "Zusammenführen geht nur mit einer anderen Meldung desselben Kunden.";
+        }
+        if (q.Aufgegangen || z.Aufgegangen) {
+            return "Eine der beiden Meldungen ist schon in einer anderen aufgegangen.";
+        }
+        if (z.Status == MeldungsStatus.Erledigt) {
+            return "Die andere Meldung ist schon erledigt.";
+        }
+        (string, object?)[] beide = [("$quelle", quelle.ToString()), ("$ziel", ziel.ToString()), ("$jetzt", Jetzt.Millisekunden())];
+        db.Ausfuehren("UPDATE zeiten SET meldung_id = $ziel WHERE meldung_id = $quelle", beide);
+        Zeiten.Anstossen(db, "meldung_id = $ziel", ("$ziel", ziel.ToString()));
+        db.Ausfuehren("UPDATE termine SET meldung_id = $ziel WHERE meldung_id = $quelle", beide);
+        // Läuft an der einen noch eine Uhr, steht ihre Zeit danach angehalten an der anderen.
+        db.Ausfuehren("""
+            INSERT INTO uhren (meldung_id, betreuer_id, seit, summe)
+            SELECT $ziel, betreuer_id, NULL, summe + CASE WHEN seit IS NULL THEN 0 ELSE MAX(0, $jetzt - seit) END FROM uhren WHERE meldung_id = $quelle
+            ON CONFLICT (meldung_id, betreuer_id) DO UPDATE SET summe = summe + excluded.summe
+            """, beide);
+        db.Ausfuehren("DELETE FROM uhren WHERE meldung_id = $quelle", beide);
+        var woher = q.Rechner.Length > 0 ? $" ({q.Benutzer} an {q.Rechner})" : "";
+        var notiz = string.Join("\n\n", new[] { z.Notiz, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Zusammengeführt mit der Meldung vom {q.Um:dd.MM.yyyy HH:mm} UTC{woher}:\n{q.Text}"), q.Notiz }
+            .Where(t => !string.IsNullOrWhiteSpace(t)));
+        db.Ausfuehren("UPDATE meldungen SET notiz = $notiz WHERE id = $ziel", ("$ziel", ziel.ToString()), ("$notiz", notiz.Length > KundenGrenzen.Notiz ? notiz[..KundenGrenzen.Notiz] : notiz));
+        db.Ausfuehren("UPDATE meldungen SET gehoert_zu = $ziel WHERE id = $quelle", beide);
+        if (q.Status != MeldungsStatus.Erledigt) {
+            StatusSchreiben(db, quelle.ToString(), MeldungsStatus.Erledigt, Weg.Pc, null, "Wird zusammen mit einer anderen Meldung bearbeitet.", betreuer);
+        }
+        tx.Commit();
+        return null;
     }
 
     public long? Zustaendig(Guid id) {
@@ -375,7 +445,10 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
             z => new MeldungEinzelheiten(BetreuerMeldungLesen(z), z.Text("rechner"), z.Text("benutzer"),
                 diagnose, verlauf,
                 alarm.Anrufe, alarm.Letzter, alarm.Mail, z.GetInt64(z.GetOrdinal("kunde_id")), z.TextOderNull("notiz"),
-                HerkunftLesen(z), z.GetInt64(z.GetOrdinal("arbeitsplatz_id"))), ("$id", id.ToString())).FirstOrDefault();
+                HerkunftLesen(z), z.GetInt64(z.GetOrdinal("arbeitsplatz_id"))) {
+                KategorieId = z.IsDBNull(z.GetOrdinal("kategorie_id")) ? null : z.GetInt64(z.GetOrdinal("kategorie_id")), Kategorie = z.TextOderNull("kategorie"),
+                GehoertZu = z.TextOderNull("gehoert_zu") is { } zu ? Guid.Parse(zu) : null,
+            }, ("$id", id.ToString())).FirstOrDefault();
     }
 
     public Computerangaben Computer(Guid id) {
@@ -517,7 +590,8 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
                (SELECT group_concat(text, char(10) ORDER BY nr) FROM nachrichten n WHERE n.meldung_id = m.id AND n.vom_kunden = 1 AND n.angekommen_um IS NULL) AS antwort,
                (SELECT MAX(um) FROM nachrichten n WHERE n.meldung_id = m.id AND n.vom_kunden = 1 AND n.angekommen_um IS NULL) AS antwort_um,
                COALESCE((SELECT vom_kunden = 0 FROM nachrichten n WHERE n.meldung_id = m.id ORDER BY nr DESC LIMIT 1), 0) AS gefragt,
-               m.zustaendig_id, (SELECT name FROM betreuer b WHERE b.id = m.zustaendig_id) AS zustaendig
+               m.zustaendig_id, (SELECT name FROM betreuer b WHERE b.id = m.zustaendig_id) AS zustaendig,
+               m.kategorie_id, (SELECT name FROM kategorien c WHERE c.id = m.kategorie_id) AS kategorie, m.gehoert_zu
         FROM meldungen m JOIN arbeitsplaetze a ON a.id = m.arbeitsplatz_id JOIN kunden k ON k.id = a.kunde_id
         """;
 
@@ -546,6 +620,8 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
             Kunden.Auffaelliges(kurz), z.TextOderNull("notiz"), z.GetInt32(z.GetOrdinal("minuten")), HerkunftLesen(z),
             z.GetInt64(z.GetOrdinal("gefragt")) != 0) {
             ZustaendigId = z.IsDBNull(z.GetOrdinal("zustaendig_id")) ? null : z.GetInt64(z.GetOrdinal("zustaendig_id")), Zustaendig = z.TextOderNull("zustaendig"),
+            KategorieId = z.IsDBNull(z.GetOrdinal("kategorie_id")) ? null : z.GetInt64(z.GetOrdinal("kategorie_id")), Kategorie = z.TextOderNull("kategorie"),
+            GehoertZu = z.TextOderNull("gehoert_zu") is { } zu ? Guid.Parse(zu) : null,
         };
     }
 

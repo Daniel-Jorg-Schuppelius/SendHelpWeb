@@ -11,6 +11,12 @@ public sealed class Sitzung(
     : AuthenticationHandler<AuthenticationSchemeOptions>(optionen, protokoll, encoder) {
     public const string Schema = "Sitzung";
 
+    /// <summary>Rolle und zugleich Name der Regel, die sie verlangt.</summary>
+    public const string Verwalter = "Verwalter";
+
+    /// <summary>Die Seiten der Verwaltung, die nur Verwalter öffnen.</summary>
+    public static readonly string[] NurVerwalter = ["Verwaltung", "Betreuer", "Empfaenger", "Anbindungen", "Einstellungen", "Servicezeiten", "Kategorien", "Zugriffe", "Protokoll"];
+
     // Mit __Host- nimmt der Browser das Cookie nur über HTTPS und nur von genau diesem Server an.
     private static string Cookiename(HttpContext http) => http.Request.IsHttps ? "__Host-sendhelp" : "sendhelp";
 
@@ -31,8 +37,12 @@ public sealed class Sitzung(
         if (anmeldung.BetreuerZu(sitzung) is not { } konto) {
             return Task.FromResult(AuthenticateResult.Fail("Die Sitzung ist abgelaufen."));
         }
-        var wer = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, konto.Name),
-            new Claim(ClaimTypes.NameIdentifier, konto.Id.ToString(System.Globalization.CultureInfo.InvariantCulture))], Schema));
+        // Bei jeder Anfrage frisch aus der Datenbank: Eine entzogene Rolle gilt sofort, nicht erst nach dem Abmelden.
+        List<Claim> angaben = [new(ClaimTypes.Name, konto.Name), new(ClaimTypes.NameIdentifier, konto.Id.ToString(System.Globalization.CultureInfo.InvariantCulture))];
+        if (konto.Verwalter) {
+            angaben.Add(new Claim(ClaimTypes.Role, Verwalter));
+        }
+        var wer = new ClaimsPrincipal(new ClaimsIdentity(angaben, Schema));
         return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(wer, Schema)));
     }
 
@@ -45,6 +55,8 @@ public sealed class Sitzung(
 
 public static class Angemeldeter {
     /// <summary>Nummer des angemeldeten Betreuers. Ihm gehört, was auf der Seite geschieht.</summary>
+    public static bool Verwalter(this ClaimsPrincipal wer) => wer.IsInRole(Sitzung.Verwalter);
+
     public static long Betreuer(this ClaimsPrincipal wer) =>
         long.Parse(wer.FindFirstValue(ClaimTypes.NameIdentifier)!, System.Globalization.CultureInfo.InvariantCulture);
 }
