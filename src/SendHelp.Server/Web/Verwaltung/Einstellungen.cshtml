@@ -5,8 +5,7 @@
     ViewData["Bereich"] = "verwaltung";
     var (a, m, f, g) = (Model.Anruf, Model.Mail, Model.Fristen, Model.Grenzen);
 }
-<p class="weg"><a href="/verwaltung">Verwaltung</a></p>
-<div class="kopf"><h1>Einstellungen</h1></div>
+<partial name="_Verwaltungskopf" model='"einstellungen"' />
 @if (Model.Fehler is not null) {
     <p class="fehler" role="alert">@Model.Fehler</p>
 }

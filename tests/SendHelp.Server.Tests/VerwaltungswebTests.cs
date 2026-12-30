@@ -234,16 +234,16 @@ public sealed partial class VerwaltungswebTests : Webtest {
     [Fact]
     public async Task EmpfaengerBrauchtEinenEinmalcodeUndLaesstSichSperrenUndLoeschen() {
         await Angemeldet();
-        const string neu = "/verwaltung?handler=Empfaenger";
-        Assert.Contains("Einmalcode stimmt nicht", await Gesendet("/verwaltung", neu, ("name", "Büro"), ("code", "123456")), StringComparison.Ordinal);
+        const string neu = "/empfaenger?handler=Empfaenger";
+        Assert.Contains("Einmalcode stimmt nicht", await Gesendet("/empfaenger", neu, ("name", "Büro"), ("code", "123456")), StringComparison.Ordinal);
         Assert.Empty(_dienst.Empfaengerzugaenge.Liste());
-        var schluessel = Einmaliges().Match(await Gesendet("/verwaltung", neu, ("name", "Büro"), ("code", NeuerCode()))).Groups[1].Value;
+        var schluessel = Einmaliges().Match(await Gesendet("/empfaenger", neu, ("name", "Büro"), ("code", NeuerCode()))).Groups[1].Value;
         var empfaenger = _dienst.MitSchluessel(schluessel);
         async Task<HttpStatusCode> Abruf() => (await empfaenger.GetAsync("/api/v1/betreuer/meldungen?seit=0")).StatusCode;
         Assert.Equal(HttpStatusCode.OK, await Abruf());
-        await Absenden(_browser, "/verwaltung", "/verwaltung?handler=Sperren", ("name", "Büro"), ("sperren", "true"));
+        await Absenden(_browser, "/empfaenger", "/empfaenger?handler=Sperren", ("name", "Büro"), ("sperren", "true"));
         Assert.Equal(HttpStatusCode.Unauthorized, await Abruf());
-        await Absenden(_browser, "/verwaltung", "/verwaltung?handler=Sperren", ("name", "Büro"), ("sperren", "false"));
+        await Absenden(_browser, "/empfaenger", "/empfaenger?handler=Sperren", ("name", "Büro"), ("sperren", "false"));
         Assert.Equal(HttpStatusCode.OK, await Abruf());
         await Absenden(_browser, "/loeschen/empfaenger/1", "/loeschen/empfaenger/1", ("name", "Büro"), ("code", NeuerCode()));
         Assert.Equal(HttpStatusCode.Unauthorized, await Abruf());

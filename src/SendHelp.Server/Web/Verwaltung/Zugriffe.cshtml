@@ -8,8 +8,8 @@
     var zurueck = $"/zugriffe?tag={tagwert}" + (Model.Art is null ? "" : $"&art={Model.Art}");
 }
 @if (Model.Adresse is null) {
-    <p class="weg"><a href="/verwaltung">Verwaltung</a></p>
-    <div class="kopf"><h1>Zugriffe @(Model.Tag is { } am ? $"am {Ansicht.Datum(am)}" : "auf den Dienst")</h1></div>
+    <partial name="_Verwaltungskopf" model='"zugriffe"' />
+    <div class="kopf"><h2>Zugriffe @(Model.Tag is { } am ? $"am {Ansicht.Datum(am)}" : "auf den Dienst")</h2></div>
     <div class="filter">
         <form method="get" action="/zugriffe" class="reihe" data-sofort>
             <select name="tag" aria-label="Zeitraum">

@@ -34,12 +34,27 @@ public sealed record Laufwerk(string Name, int Frei) {
 /// <param name="Auffaellig">Was einen Blick wert ist, etwa eine fast volle Platte.</param>
 public sealed record Computer(
     long Id, string Rechner, string Benutzer, DateTime AngelegtUm, DateTime ZuletztUm, bool Gesperrt,
-    DateTime? Stand, string? Windows, IReadOnlyList<string> Auffaellig, IReadOnlyList<Laufwerk> Laufwerke, IReadOnlyList<Fernziel> Zugaenge, long? GeraetId, Version? Version);
+    DateTime? Stand, string? Windows, IReadOnlyList<string> Auffaellig, IReadOnlyList<Laufwerk> Laufwerke, IReadOnlyList<Fernziel> Zugaenge, long? GeraetId, Version? Version) {
+    /// <summary>Der ganze PC ist gesperrt, nicht nur dieser Benutzer.</summary>
+    public bool PcGesperrt { get; init; }
+}
 
 /// <summary>Ein PC in der Übersicht über alle Kunden, mit allen seinen Benutzern in einer Zeile.</summary>
 /// <param name="Version">Die höchste seiner Benutzer: Wer seit dem Update nicht da war, meldet noch die alte.</param>
 /// <param name="Daten">Der Benutzer mit den neuesten Angaben.</param>
-public sealed record Computerzeile(long KundeId, string Kunde, string Rechner, string Benutzer, DateTime ZuletztUm, bool Gesperrt, Version? Version, Computer Daten);
+public sealed record Computerzeile(long KundeId, string Kunde, string Rechner, string Benutzer, DateTime ZuletztUm, bool Gesperrt, Version? Version, Computer Daten) {
+    /// <summary>Einer seiner Benutzer, als Adresse für die Seite des PCs.</summary>
+    public long PlatzId { get; init; }
+    public IReadOnlyList<long> Plaetze { get; init; } = [];
+}
+
+/// <summary>Ein PC mit allen seinen Benutzern, für seine eigene Seite.</summary>
+/// <param name="Daten">Der Benutzer mit den neuesten Angaben.</param>
+public sealed record Pc(long KundeId, string Kunde, string Rechner, IReadOnlyList<Computer> Benutzer, Computer Daten) {
+    public bool Gesperrt => Benutzer.All(b => b.Gesperrt || b.PcGesperrt);
+    public DateTime ZuletztUm => Benutzer.Max(b => b.ZuletztUm);
+    public Version? Version => Benutzer.Max(b => b.Version);
+}
 
 public static class KundenGrenzen {
     public const int Ansprechpartner = 200;
@@ -314,8 +329,28 @@ public sealed partial class Kunden(Datenbank datenbank) {
                 z => (KundeId: z.GetInt64(10), Kunde: z.GetString(11), Computer: ComputerLesen(z)))
             .GroupBy(c => (c.KundeId, Rechner: c.Computer.Rechner.ToUpperInvariant()))
             .Select(pc => new Computerzeile(pc.Key.KundeId, pc.First().Kunde, pc.First().Computer.Rechner,
-                string.Join(", ", pc.Select(c => c.Computer.Benutzer)), pc.Max(c => c.Computer.ZuletztUm), pc.All(c => c.Computer.Gesperrt), pc.Max(c => c.Computer.Version),
-                pc.Select(c => c.Computer).OrderByDescending(c => c.Stand ?? DateTime.MinValue).First()))];
+                string.Join(", ", pc.Select(c => c.Computer.Benutzer)), pc.Max(c => c.Computer.ZuletztUm), pc.All(c => c.Computer.Gesperrt || c.Computer.PcGesperrt), pc.Max(c => c.Computer.Version),
+                pc.Select(c => c.Computer).OrderByDescending(c => c.Stand ?? DateTime.MinValue).First()) { PlatzId = pc.First().Computer.Id, Plaetze = [.. pc.Select(c => c.Computer.Id)] })];
+    }
+
+    /// <summary>Der PC, an dem dieser Benutzer angemeldet ist, mit allen anderen Benutzern desselben PCs.</summary>
+    public Pc? Pc(long platz) {
+        using var db = datenbank.Oeffnen();
+        var alle = db.Zeilen(Computerspalten + """
+             AND a.kunde_id = (SELECT kunde_id FROM arbeitsplaetze WHERE id = $platz AND intern = 0)
+             AND a.rechner = (SELECT rechner FROM arbeitsplaetze WHERE id = $platz) COLLATE NOCASE
+            ORDER BY a.benutzer COLLATE NOCASE
+            """, z => (KundeId: z.GetInt64(10), Kunde: z.GetString(11), Computer: ComputerLesen(z)), ("$platz", platz));
+        return alle.Count == 0 ? null : new Pc(alle[0].KundeId, alle[0].Kunde, alle[0].Computer.Rechner, [.. alle.Select(c => c.Computer)],
+            alle.Select(c => c.Computer).OrderByDescending(c => c.Stand ?? DateTime.MinValue).First());
+    }
+
+    /// <summary>Wie viele Meldungen es von jedem Benutzer eines Kunden gibt.</summary>
+    public Dictionary<long, int> MeldungenJePlatz(long kunde) {
+        using var db = datenbank.Oeffnen();
+        return db.Zeilen("""
+            SELECT a.id, COUNT(*) FROM meldungen m JOIN arbeitsplaetze a ON a.id = m.arbeitsplatz_id WHERE a.kunde_id = $kunde AND a.intern = 0 GROUP BY a.id
+            """, z => (z.GetInt64(0), z.GetInt32(1)), ("$kunde", kunde)).ToDictionary(z => z.Item1, z => z.Item2);
     }
 
     /// <summary>
@@ -346,7 +381,7 @@ public sealed partial class Kunden(Datenbank datenbank) {
     /// <summary>Die Angaben stammen aus der Kurzfassung der letzten Diagnose jedes Benutzers.</summary>
     private const string Computerspalten = """
         SELECT a.id, a.rechner, a.benutzer, a.angelegt_um, MAX(a.zuletzt_um, COALESCE(g.zuletzt_um, 0)) AS zuletzt_um, a.gesperrt,
-               m.eingegangen_um AS stand, m.kurz AS diagnose, a.geraet_id, a.version, k.id AS kunde_id, k.name AS kunde
+               m.eingegangen_um AS stand, m.kurz AS diagnose, a.geraet_id, a.version, k.id AS kunde_id, k.name AS kunde, COALESCE(g.gesperrt, 0) AS pc_gesperrt
         FROM arbeitsplaetze a JOIN kunden k ON k.id = a.kunde_id LEFT JOIN geraete g ON g.id = a.geraet_id LEFT JOIN meldungen m ON m.id =
             (SELECT id FROM meldungen WHERE arbeitsplatz_id = a.id AND diagnose IS NOT NULL ORDER BY eingegangen_um DESC LIMIT 1)
         WHERE a.intern = 0
@@ -362,7 +397,7 @@ public sealed partial class Kunden(Datenbank datenbank) {
         return new Computer(z.GetInt64(0), z.Text("rechner"), z.Text("benutzer"), z.Zeit("angelegt_um"), z.Zeit("zuletzt_um"),
             z.GetInt64(5) != 0, z.ZeitOderNull("stand"), Werte(diagnose, DiagnoseSchluessel.Windows).FirstOrDefault(w => w.Name == "Ausgabe")?.Wert,
             Auffaelliges(diagnose), Laufwerke(diagnose), Fernwartung.Ziele(diagnose), z.IsDBNull(8) ? null : z.GetInt64(8),
-            Version.TryParse(z.TextOderNull("version"), out var version) ? version : null);
+            Version.TryParse(z.TextOderNull("version"), out var version) ? version : null) { PcGesperrt = z.GetInt64(z.GetOrdinal("pc_gesperrt")) != 0 };
     }
 
     /// <summary>Für die Suche: alle Stammdaten und Ansprechpartner, Telefonnummern in jeder Schreibweise.</summary>

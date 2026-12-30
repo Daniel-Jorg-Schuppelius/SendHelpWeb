@@ -1,0 +1,67 @@
+@page "/anbindungen"
+@model AnbindungenModel
+@{
+    ViewData["Title"] = "Anbindungen";
+    ViewData["Bereich"] = "verwaltung";
+}
+<partial name="_Verwaltungskopf" model='"anbindungen"' />
+<partial name="_Einmalig" model="Model.Neu" />
+@if (Model.Fehler is not null) {
+    <p class="fehler" role="alert">@Model.Fehler</p>
+}
+<div class="kopf">
+    <p>Andere Programme wie das Plugin in workDiary. Sie holen selbst ab; der Dienst baut nie eine Verbindung nach außen auf.</p>
+    <details class="menue rechts" open="@Model.NeuOffen">
+        <summary class="knopf haupt">Programm anbinden</summary>
+        <form method="post" asp-page-handler="Anbindung" class="flaeche formular">
+            <label>Name <input name="name" value="@Model.Name" maxlength="@Grenzen.Name" placeholder="workDiary" required></label>
+            <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
+            <button class="haupt">Anbinden</button>
+            <p class="leise">Der Schlüssel erscheint danach genau einmal. Trag ihn im anderen Programm ein.</p>
+        </form>
+    </details>
+</div>
+@if (Model.Liste.Count == 0) {
+    <p class="leer">Noch kein anderes Programm angebunden.</p>
+} else {
+    <div class="karte tabelle">
+        <table class="daten stapel">
+            <thead><tr><th scope="col">Programm</th><th scope="col">Stand</th><th scope="col">Zuletzt abgeholt</th><th scope="col"><span class="nur-vorlesen">Aktionen</span></th></tr></thead>
+            <tbody>
+                @foreach (var a in Model.Liste) {
+                    <tr class="@(a.Gesperrt ? "gesperrt" : null)">
+                        <th scope="row">@a.Name</th>
+                        <td data-name="Stand"><span class="marke @(a.Gesperrt ? null : "gut")">@(a.Gesperrt ? "Gesperrt" : "Freigegeben")</span></td>
+                        <td data-name="Zuletzt abgeholt">@(a.ZuletztUm is { } um ? $"Zuletzt abgeholt {Ansicht.Zeit(um)}" : "Hat noch nie abgeholt")</td>
+                        <td class="knopfzelle">
+                            <div class="knoepfe">
+                                <form method="post" asp-page-handler="AnbindungSperren">
+                                    <input type="hidden" name="id" value="@a.Id">
+                                    <button name="sperren" value="@(a.Gesperrt ? "false" : "true")">@(a.Gesperrt ? "Freigeben" : "Sperren")</button>
+                                </form>
+                                <details class="menue rechts">
+                                    <summary class="knopf">Bearbeiten</summary>
+                                    <div class="flaeche formular">
+                                        <form method="post" asp-page-handler="AnbindungName" class="reihe">
+                                            <input type="hidden" name="id" value="@a.Id">
+                                            <label class="breit">Name <input name="name" value="@a.Name" maxlength="@Grenzen.Name" required></label>
+                                            <button>Umbenennen</button>
+                                        </form>
+                                        <form method="post" asp-page-handler="AnbindungSchluessel" class="reihe">
+                                            <input type="hidden" name="id" value="@a.Id">
+                                            <label class="breit">Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
+                                            <button>Schlüssel erneuern</button>
+                                        </form>
+                                        <p class="leise">Der bisherige Schlüssel gilt danach sofort nicht mehr. Was die Anbindung schon abgeholt und mitgebracht hat, bleibt.</p>
+                                        <a class="knopf gefahr" href="/loeschen/anbindung/@a.Id">Löschen</a>
+                                    </div>
+                                </details>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+<p class="leise">Ein angebundenes Programm holt Zeiten, Kunden, Betreuer, Verweise auf Meldungen und Termine mit Titel und Notiz ab. Es schreibt Stammdaten der Kunden zurück und bringt eigene Termine mit. Text, Notiz, Diagnose, Gespräch und Bild einer Meldung bekommt es nie.</p>

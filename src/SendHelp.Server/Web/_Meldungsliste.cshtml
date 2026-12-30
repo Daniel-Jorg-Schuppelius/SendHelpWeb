@@ -2,6 +2,7 @@
 @model IEnumerable<Listenzeile>
 @{
     var kurz = ViewData["Kurz"] is true;
+    var auswahl = ViewData["Auswahl"] is true; // Ankreuzen für Sammelaktionen. Die Felder gehören zum Formular "sammel" der Seite.
     var hier = $"{Context.Request.Path}{Context.Request.QueryString}";
 }
 <ul class="liste @(kurz ? "kurz" : null)">
@@ -11,7 +12,8 @@
         var fertig = m.Status == MeldungsStatus.Erledigt;
         var telefon = Ansicht.Telefonlink(m.Rueckruf) is { } eigene ? (Link: eigene, Nummer: m.Rueckruf) : (Link: Ansicht.Telefonlink(z.KundeTelefon), Nummer: z.KundeTelefon);
         <li>
-            @if (!kurz) {<span class="kuerzel" aria-hidden="true">@Ansicht.Kuerzel(m.Kunde)</span>}
+            @if (auswahl) {<label class="kuerzel wahl"><input type="checkbox" form="sammel" name="wahl" value="@m.Id" aria-label="Meldung von @m.Kunde auswählen"></label>}
+            else if (!kurz) {<span class="kuerzel" aria-hidden="true">@Ansicht.Kuerzel(m.Kunde)</span>}
             <div class="was">
                 @if (kurz) {
                     <a class="stelle text" href="/meldung/@m.Id" data-oeffnen>@m.Text</a>
@@ -21,6 +23,7 @@
                 }
                 <small>@(ViewData["Ein Computer"] is true ? z.Benutzer : geraet)@(!fertig && z.Auffaellig.Count > 0 ? $"{(geraet is null ? "" : ", ")}{string.Join(", ", z.Auffaellig)}" : "")</small>
                 @if (z.Notiz is not null) {<small class="text">Notiz: @z.Notiz</small>}
+                @if (auswahl && z.Zustaendig is not null) {<small>Zuständig: @z.Zustaendig</small>}
             </div>
             <span class="marken">@foreach (var (art, text) in Ansicht.Marken(z)) {<span class="marke @art">@text</span>}</span>
             <span class="zeit">@Ansicht.Wann(z)</span>

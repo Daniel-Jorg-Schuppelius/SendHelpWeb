@@ -1,0 +1,123 @@
+@page "/computer/{platz:long}"
+@model PcModel
+@{
+    var pc = Model.Pc;
+    var c = pc.Daten;
+    ViewData["Title"] = pc.Rechner;
+    ViewData["Bereich"] = "computer";
+    var hinweise = c.Auffaellig;
+    var inv = Model.Angaben;
+}
+<header class="aktenkopf">
+    <p class="brotkrumen"><a href="/computer">Computer</a><span>@pc.Rechner</span></p>
+    <div class="titelzeile">
+        <span class="kuerzel gross" aria-hidden="true">@Symbol.Zeichnen("computer", "size-7")</span>
+        <div class="titel">
+            <h1>@pc.Rechner</h1>
+            <p>
+                <span>@Symbol.Zeichnen("person")<a href="/kunden/@pc.KundeId">@pc.Kunde</a></span>
+                @if (inv.Standort is not null) {<span>@Symbol.Zeichnen("ort")@inv.Standort</span>}
+                <span>Zuletzt verbunden @Ansicht.Zeit(pc.ZuletztUm)</span>
+            </p>
+        </div>
+        <div class="werkzeuge">
+            @foreach (var ziel in c.Zugaenge.Where(a => a.Adresse() is not null)) {
+                <a class="knopf" href="@ziel.Adresse()" title="@ziel.LesbareId() @ziel.Hinweis">@Symbol.Zeichnen("fern")@ziel.Name</a>
+            }
+            <a class="knopf" href="/neu?kunde=@pc.KundeId">@Symbol.Zeichnen("plus")Meldung</a>
+        </div>
+    </div>
+</header>
+@if (Model.Fehler is not null) {
+    <p class="fehler" role="alert">@Model.Fehler</p>
+}
+@if (Model.Gespeichert) {
+    <p class="gespeichert" role="status">Gespeichert.</p>
+}
+<div class="nebeneinander">
+    <section class="karte">
+        <h2>Zustand</h2>
+        <p class="marken">
+            @if (pc.Gesperrt) {<span class="marke">Gesperrt</span>}
+            @if (Model.Still) {<span class="marke stoert">Lange nicht gesehen</span>}
+            @if (Model.Veraltet) {<span class="marke">GetHelp veraltet</span>}
+            @foreach (var hinweis in hinweise) {<span class="marke @(hinweis.StartsWith("Laufwerk ", StringComparison.Ordinal) ? "arbeitsunfaehig" : "stoert")">@hinweis</span>}
+            @if (hinweise.Count == 0 && !Model.Veraltet && !Model.Still && !pc.Gesperrt && c.Stand is not null) {<span class="marke gut">Nichts auffällig</span>}
+        </p>
+        @if (c.Laufwerke.Count > 0) {<partial name="_Laufwerke" model="c.Laufwerke" />}
+        <dl class="angaben">
+            <dt>Windows</dt><dd>@(c.Windows ?? "Keine Angabe")</dd>
+            <dt>GetHelp</dt><dd>@(pc.Version?.ToString() ?? "bis 0.11")</dd>
+            <dt>Angaben vom</dt><dd>@(c.Stand is { } stand ? Ansicht.Zeit(stand) : "Noch keine Meldung mit Systemangaben")</dd>
+            <dt>Eingerichtet</dt><dd>@Ansicht.Zeit(pc.Benutzer.Min(b => b.AngelegtUm))</dd>
+        </dl>
+        <p class="leise">Laufwerke, Windows und Hinweise stammen aus der letzten Meldung dieses Computers und verschwinden mit ihr.</p>
+    </section>
+    <section class="karte">
+        <h2 id="inventar">Inventar und Notiz</h2>
+        <form method="post" asp-page-handler="Inventar" class="formular">
+            <label>Standort <input name="standort" value="@inv.Standort" maxlength="@Inventar.Feld" placeholder="Empfang, 1. OG"></label>
+            <label>Seriennummer <input name="seriennummer" value="@inv.Seriennummer" maxlength="@Inventar.Feld"></label>
+            <label class="kurz">Garantie bis <input type="date" name="garantieBis" value="@inv.GarantieBis"></label>
+            <label>Notiz <textarea name="notiz" rows="4" maxlength="@Inventar.Notiz">@inv.Notiz</textarea></label>
+            <button>Speichern</button>
+        </form>
+        <p class="leise">Nur für dich und die anderen Betreuer. Kennwörter gehören nicht hierher.</p>
+    </section>
+    <section class="karte">
+        <h2 id="benutzer">Benutzer</h2>
+        <ul class="zeilen">
+            @foreach (var b in pc.Benutzer) {
+                <li class="@(b.Gesperrt ? "gesperrt" : null)">
+                    <div><b>@b.Benutzer</b> @if (b.Gesperrt) {<span class="marke">Gesperrt</span>}
+                        <small>Seit @Ansicht.Zeit(b.AngelegtUm), zuletzt verbunden @Ansicht.Zeit(b.ZuletztUm), @(Model.Meldungszahl.GetValueOrDefault(b.Id) is var n && n == 1 ? "1 Meldung" : $"{n} Meldungen")</small></div>
+                    <div class="knoepfe">
+                        <form method="post" asp-page-handler="Sperren">
+                            <input type="hidden" name="benutzer" value="@b.Id">
+                            <button name="sperren" value="@(b.Gesperrt ? "false" : "true")" aria-label="@b.Benutzer @(b.Gesperrt ? "freigeben" : "sperren")">@(b.Gesperrt ? "Freigeben" : "Sperren")</button>
+                        </form>
+                        <a class="knopf gefahr" href="/loeschen/computer/@b.Id" aria-label="@b.Benutzer löschen">Löschen</a>
+                    </div>
+                </li>
+            }
+        </ul>
+        <p class="leise">Jeder, der sich an diesem Computer bei Windows anmeldet und GetHelp startet, steht hier einmal. Eine Sperre gilt nur für diesen Benutzer an diesem Computer.</p>
+    </section>
+    <section class="karte">
+        <h2 id="zugang">Zugang</h2>
+        <ul class="zeilen">
+            <li>
+                <div><b>@(pc.Gesperrt ? "Der Computer ist gesperrt" : "Der Computer darf melden")</b><small>@(pc.Gesperrt ? "Niemand kann von hier etwas melden." : "Sperren gilt sofort für alle Benutzer, etwa bei einem verlorenen Notebook.")</small></div>
+                <form method="post" asp-page-handler="PcSperren"><button name="sperren" value="@(pc.Gesperrt ? "false" : "true")">@(pc.Gesperrt ? "Computer freigeben" : "Computer sperren")</button></form>
+            </li>
+            @if (Model.Andere.Count > 0) {
+                <li>
+                    <form method="post" asp-page-handler="Umhaengen" class="reihe">
+                        <label class="breit">Gehört zu einem anderen Kunden
+                            <select name="ziel" required>
+                                <option value="">Bitte wählen</option>
+                                @foreach (var a in Model.Andere) {<option value="@a.Id">@a.Name</option>}
+                            </select>
+                        </label>
+                        <button>Umhängen</button>
+                    </form>
+                </li>
+            }
+            @foreach (var g in Model.Geraete) {
+                <li>
+                    <div><b>Computer löschen</b><small>Mit allen Benutzern und ihren Meldungen. Zum Wiederanmelden braucht es einen neuen Kundencode.</small></div>
+                    <a class="knopf gefahr" href="/loeschen/pc/@g">Löschen</a>
+                </li>
+            }
+        </ul>
+        <p class="leise">Beim Umhängen wandern Benutzer, Meldungen, deren Termine und die noch nicht abgerechneten Zeiten mit; GetHelp bleibt angemeldet.@(Model.Geraete.Count == 0 ? " Dieser Computer stammt aus der Zeit vor den PC-Zugängen: Gelöscht wird er, indem du seine Benutzer löschst." : "")</p>
+    </section>
+</div>
+<section class="karte mt-5">
+    <div class="kopf"><h2>Meldungen von diesem Computer</h2><a class="rechts" href="/meldungen?alle=true&kunde=@pc.KundeId">Alle des Kunden</a></div>
+    @if (Model.Meldungen.Count == 0) {
+        <p class="leer">Von hier gibt es keine Meldung mehr.</p>
+    } else {
+        <partial name="_Meldungsliste" model="Model.Meldungen" view-data='new ViewDataDictionary(ViewData) { ["Kurz"] = true, ["Ein Computer"] = true }' />
+    }
+</section>

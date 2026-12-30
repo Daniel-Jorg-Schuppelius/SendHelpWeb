@@ -1,0 +1,37 @@
+@page "/profil"
+@model ProfilModel
+@{
+    ViewData["Title"] = "Mein Zugang";
+}
+<div class="kopf"><h1>Mein Zugang</h1></div>
+<partial name="_Einmalig" model="Model.Neu" />
+@if (Model.Fehler is not null) {
+    <p class="fehler" role="alert">@Model.Fehler</p>
+}
+@if (Model.Hinweis is not null) {
+    <p class="gespeichert" role="status">@Model.Hinweis</p>
+}
+<div class="nebeneinander">
+    <section class="karte">
+        <h2>@Model.Ich.Name</h2>
+        <form method="post" asp-page-handler="Mail" class="formular">
+            <label>E-Mail-Adresse in workDiary <input type="email" name="mail" value="@Model.Ich.Mail" maxlength="@Grenzen.Mail"></label>
+            <button>Speichern</button>
+        </form>
+        <p class="leise">Unter dieser Adresse landen deine Zeiten in workDiary. Deinen Namen ändert die Verwaltung unter „Betreuer“.</p>
+    </section>
+    <section class="karte">
+        <h2>Sitzungen</h2>
+        <p>Zuletzt angemeldet @(Model.Ich.AngemeldetUm is { } um ? Ansicht.Zeit(um) : "unbekannt"). @(Model.Ich.Sitzungen <= 1 ? "Du bist nur hier angemeldet." : $"Du bist {Model.Ich.Sitzungen}-mal angemeldet, also auch in {(Model.Ich.Sitzungen == 2 ? "einem anderen Browser" : "anderen Browsern")}.")</p>
+        <form method="post" asp-page-handler="Andere"><button disabled="@(Model.Ich.Sitzungen <= 1)">Überall sonst abmelden</button></form>
+        <p class="leise">Eine Sitzung endet von selbst nach 12 Stunden.</p>
+    </section>
+    <section class="karte">
+        <h2>Neues Kennwort</h2>
+        <form method="post" asp-page-handler="Kennwort" class="reihe">
+            <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
+            <button>Neues Kennwort erzeugen</button>
+        </form>
+        <p class="leise">Das Kennwort erzeugt der Dienst und zeigt es genau einmal: Es gehört in einen Kennwortspeicher. Ein selbst gewähltes gibt es nicht, weil es dem Raten nicht standhielte. Das Geheimnis in deiner Authenticator-App bleibt, alle anderen Sitzungen enden. Ist auch das Handy weg, setzt ein anderer Betreuer deinen Zugang unter „Betreuer“ zurück, oder der Befehl <code>betreuer-zuruecksetzen</code> auf dem Server.</p>
+    </section>
+</div>

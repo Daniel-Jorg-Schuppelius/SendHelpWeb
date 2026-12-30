@@ -5,7 +5,7 @@ namespace SendHelp.Server.Web;
 
 /// <summary>Eine Seite für alles Endgültige: zeigt, was wegfällt, und verlangt den Einmalcode.</summary>
 public sealed class LoeschenModel(
-    Kunden kunden, Geraete geraete, Arbeitsplaetze arbeitsplaetze, Empfaengerzugaenge empfaenger, Anbindungen anbindungen, Anmeldung anmeldung, Zugangsloeschung loeschung, Bestaetigung bestaetigung, Zeiten zeiten) : PageModel {
+    Kunden kunden, Geraete geraete, Arbeitsplaetze arbeitsplaetze, Empfaengerzugaenge empfaenger, Anbindungen anbindungen, Anmeldung anmeldung, Zugangsloeschung loeschung, Bestaetigung bestaetigung, Zeiten zeiten, Aenderungen aenderungen) : PageModel {
     public string Titel { get; private set; } = "";
     public string Name { get; private set; } = "";
     public IReadOnlyList<string> Folgen { get; private set; } = [];
@@ -49,6 +49,7 @@ public sealed class LoeschenModel(
                 empfaenger.Loeschen(id);
                 break;
         }
+        aenderungen.Von(User, Titel.Replace("löschen", "gelöscht", StringComparison.Ordinal), Name);
         loeschung.ResteEntfernen(); // Klappt es gerade nicht, holt es der Dienst innerhalb einer Stunde nach.
         return LocalRedirect(art == "kunde" ? "/kunden" : Zurueck);
     }
@@ -82,7 +83,7 @@ public sealed class LoeschenModel(
                 return true;
             }
             case "empfaenger" when empfaenger.Liste().Find(e => e.Id == id) is { } e:
-                (Titel, Name, Zurueck) = ("Empfänger löschen", e.Name, "/verwaltung");
+                (Titel, Name, Zurueck) = ("Empfänger löschen", e.Name, "/empfaenger");
                 Folgen = ["Der Schlüssel gilt sofort nicht mehr.", "Meldungen kommen an diesem PC nicht mehr an."];
                 return true;
             // Sich selbst löscht niemand: Sonst wäre der letzte Zugang mit einem Klick weg.
@@ -92,7 +93,7 @@ public sealed class LoeschenModel(
                     "Seine Zeiten, Termine und Schritte im Verlauf bleiben, stehen aber bei niemandem mehr.", "Empfänger, die für ihn zählten, sind niemandem mehr zugeordnet."];
                 return true;
             case "anbindung" when anbindungen.Liste().Find(a => a.Id == id) is { } a:
-                (Titel, Name, Zurueck) = ("Anbindung löschen", a.Name, "/verwaltung");
+                (Titel, Name, Zurueck) = ("Anbindung löschen", a.Name, "/anbindungen");
                 Folgen = ["Der Schlüssel gilt sofort nicht mehr.", "Was das andere Programm schon abgeholt hat, bleibt dort."];
                 return true;
             default:

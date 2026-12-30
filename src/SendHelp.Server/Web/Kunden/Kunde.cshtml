@@ -78,6 +78,34 @@
         <p>Einen Computer richtest du mit einem Kundencode ein. <a href="@Model.Kopf.Adresse(Kundenkopf.Einstellungen)">Code erzeugen</a></p>
     }
     <partial name="_Computerkarten" model="pcs" />
+} else if (Model.Reiter == "benutzer") {
+    @if (Model.Computer.Count == 0) {
+        <p class="leer">Noch hat sich niemand an einem Computer dieses Kunden angemeldet.</p>
+    } else {
+        <div class="karte rollbar">
+            <table class="daten stapel">
+                <thead><tr><th scope="col">Benutzer</th><th scope="col">Computer</th><th scope="col">Zuletzt verbunden</th><th scope="col" class="zahl">Meldungen</th><th scope="col"><span class="nur-vorlesen">Aktionen</span></th></tr></thead>
+                <tbody>
+                    @foreach (var b in Model.Computer.GroupBy(c => c.Benutzer, StringComparer.OrdinalIgnoreCase).OrderBy(b => b.Key, StringComparer.OrdinalIgnoreCase)) {
+                        var zu = b.All(c => c.Gesperrt || c.PcGesperrt);
+                        <tr class="@(zu ? "gesperrt" : null)">
+                            <th scope="row">@b.Key@if (zu) {<small><span class="marke">Gesperrt</span></small>}</th>
+                            <td data-name="Computer">@foreach (var c in b) {<a href="/computer/@c.Id">@c.Rechner</a>@(c.Gesperrt && !zu ? " (gesperrt)" : "")@(c == b.Last() ? "" : ", ")}</td>
+                            <td data-name="Zuletzt verbunden">@Ansicht.Zeit(b.Max(c => c.ZuletztUm))</td>
+                            <td data-name="Meldungen" class="zahl">@b.Sum(c => Model.Meldungszahl.GetValueOrDefault(c.Id))</td>
+                            <td class="knopfzelle">
+                                <form method="post" asp-page-handler="BenutzerSperren" asp-route-id="@k.Id">
+                                    <input type="hidden" name="benutzer" value="@b.Key">
+                                    <button name="sperren" value="@(b.All(c => c.Gesperrt) ? "false" : "true")" aria-label="@b.Key @(b.All(c => c.Gesperrt) ? "freigeben" : "sperren")">@(b.All(c => c.Gesperrt) ? "Freigeben" : b.Count() > 1 ? "Überall sperren" : "Sperren")</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <p class="leise">Ein Benutzer ist ein Windows-Konto, das GetHelp gestartet hat. Derselbe Name an mehreren Computern steht hier in einer Zeile. Gesperrt kann er nichts mehr melden; seine Meldungen bleiben.</p>
+    }
 } else if (Model.Reiter == "zeiten") {
     <section class="karte mb-5">
         <h2>Zeit ohne Meldung eintragen</h2>

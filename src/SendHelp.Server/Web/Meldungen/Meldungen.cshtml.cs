@@ -4,7 +4,10 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace SendHelp.Server.Web;
 
-public sealed class MeldungenModel(Meldungen meldungen, Kunden kunden, Ansicht ansicht) : PageModel {
+public sealed class MeldungenModel(Meldungen meldungen, Kunden kunden, Anmeldung anmeldung, Aenderungen aenderungen, Ansicht ansicht) : PageModel {
+    /// <summary>Im Filter: Meldungen, die noch niemand übernommen hat.</summary>
+    public const long Niemand = 0;
+
     public const int SucheZeichen = 200;
     private const string Merker = "Suche";
 
@@ -16,10 +19,24 @@ public sealed class MeldungenModel(Meldungen meldungen, Kunden kunden, Ansicht a
     public MeldungsStatus? Status { get; private set; }
     public Dringlichkeit? Dringlichkeit { get; private set; }
     public IReadOnlyList<Kunde> Kunden { get; private set; } = [];
-    public bool Gefiltert => Kunde is not null || Dringlichkeit is not null || Woche is not null;
+    public IReadOnlyList<Betreuerkonto> Betreuer { get; private set; } = [];
+    /// <summary>Nur Meldungen dieses Betreuers, oder <see cref="Niemand"/>.</summary>
+    public long? Zustaendig { get; private set; }
+    public DateOnly? Von { get; private set; }
+    public DateOnly? Bis { get; private set; }
+    public string? Hinweis { get; private set; }
+    public bool Gefiltert => Kunde is not null || Dringlichkeit is not null || Woche is not null || Zustaendig is not null || Von is not null || Bis is not null;
+
+    /// <summary>Die Auswahl als Adresse, für Reiter, Datei und den Weg zurück nach einer Sammelaktion.</summary>
+    public string Adresse(MeldungsStatus? status, bool alle, string? handler = null) => "/meldungen" + QueryString.Create(new Dictionary<string, string?> {
+        ["handler"] = handler, ["alle"] = alle ? "true" : null, ["status"] = status?.ToString(), ["kunde"] = Kunde?.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), ["dringlichkeit"] = Dringlichkeit?.ToString(),
+        ["woche"] = Woche is { } w ? Zeiten.Tagestext(w) : null, ["zustaendig"] = Zustaendig?.ToString(System.Globalization.CultureInfo.InvariantCulture), ["von"] = Von is { } v ? Zeiten.Tagestext(v) : null,
+        ["bis"] = Bis is { } b ? Zeiten.Tagestext(b) : null, ["gesucht"] = Gesucht ? "true" : null,
+    }.Where(p => p.Value is not null)!);
     public IReadOnlyList<Listenzeile> Liste { get; private set; } = [];
 
-    public IActionResult OnGet(bool alle, long? kunde, bool gesucht, string? woche, MeldungsStatus? status, Dringlichkeit? dringlichkeit) {
+    public IActionResult OnGet(bool alle, long? kunde, bool gesucht, string? woche, MeldungsStatus? status, Dringlichkeit? dringlichkeit,
+        long? zustaendig = null, string? von = null, string? bis = null, int? geaendert = null) {
         if (kunde is { } id && (Kunde = kunden.Lesen(id)) is null || woche is not null && (Woche = Zeiten.TagLesen(woche)) is not { Year: > 2000 and < 9000 }) {
             return NotFound();
         }
@@ -29,9 +46,63 @@ public sealed class MeldungenModel(Meldungen meldungen, Kunden kunden, Ansicht a
         Dringlichkeit = dringlichkeit is { } d && Enum.IsDefined(d) ? d : null;
         Alle = (alle && Status is null) || Gesucht;
         Kunden = kunden.Liste();
-        Liste = meldungen.Liste(!Alle && Status is not MeldungsStatus.Erledigt, kunde, Suche, Woche is { } tag ? (ansicht.Tagesbeginn(tag), ansicht.Tagesbeginn(tag.AddDays(7))) : null,
-            dringlichkeit: Dringlichkeit, status: Status);
+        Betreuer = anmeldung.Liste();
+        Zustaendig = zustaendig is { } wer && (wer == Niemand || Betreuer.Any(b => b.Id == wer)) ? wer : null;
+        (Von, Bis) = (Tag(von), Tag(bis));
+        Hinweis = geaendert switch { null => null, 0 => "Nichts geändert: Wähl erst Meldungen aus.", 1 => "1 Meldung geändert.", var n => $"{n} Meldungen geändert." };
+        // Eine Woche aus dem Graphen geht vor. Sonst gilt von/bis, jede Seite für sich.
+        (DateTime, DateTime)? zeitraum = Woche is { } tag ? (ansicht.Tagesbeginn(tag), ansicht.Tagesbeginn(tag.AddDays(7)))
+            : Von is null && Bis is null ? null
+            : (Von is { } ab ? ansicht.Tagesbeginn(ab) : DateTime.MinValue, Bis is { } ende ? ansicht.Tagesbeginn(ende.AddDays(1)) : DateTime.MaxValue.AddDays(-1));
+        Liste = meldungen.Liste(!Alle && Status is not MeldungsStatus.Erledigt, kunde, Suche, zeitraum,
+            dringlichkeit: Dringlichkeit, status: Status, zustaendig: Zustaendig, ohneZustaendigen: Zustaendig == Niemand);
         return Page();
+
+        static DateOnly? Tag(string? text) => string.IsNullOrEmpty(text) ? null : Zeiten.TagLesen(text) is { Year: > 2000 and < 9000 } t ? t : null;
+    }
+
+    /// <summary>Die gezeigte Liste für Excel. Mit dem Text der Meldungen: Die Datei gehört deshalb nicht in fremde Hände.</summary>
+    public IActionResult OnGetCsv(bool alle, long? kunde, bool gesucht, string? woche, MeldungsStatus? status, Dringlichkeit? dringlichkeit, long? zustaendig, string? von, string? bis) {
+        if (OnGet(alle, kunde, gesucht, woche, status, dringlichkeit, zustaendig, von, bis) is NotFoundResult nichts) {
+            return nichts;
+        }
+        static string Feld(string? text) => text is null ? "" : '"' + text.ReplaceLineEndings(" ").Replace("\"", "\"\"", StringComparison.Ordinal) + '"';
+        var csv = new System.Text.StringBuilder("Eingegangen;Kunde;Computer;Benutzer;Dringlichkeit;Stand;Stand seit;Zuständig;Minuten;Text;Notiz\r\n");
+        foreach (var z in Liste) {
+            var m = z.Meldung;
+            csv.AppendJoin(';', Zeit(m.EingegangenUm), Feld(m.Kunde), Feld(z.Rechner), Feld(z.Benutzer), Feld(Ansicht.Dringlichkeitstext(m.Dringlichkeit)), Feld(m.Status switch { MeldungsStatus.Angekommen => "Neu", MeldungsStatus.Gesehen => "In Arbeit", MeldungsStatus.Rueckruf => "Rückruf", _ => "Erledigt" }),
+                Zeit(m.StatusUm), Feld(z.Zustaendig), z.Minuten, Feld(m.Text), Feld(z.Notiz)).Append("\r\n");
+        }
+        return File([.. System.Text.Encoding.UTF8.GetPreamble(), .. System.Text.Encoding.UTF8.GetBytes(csv.ToString())], "text/csv", "meldungen.csv");
+
+        string Zeit(DateTime utc) => ansicht.Ortszeit(utc).ToString("dd.MM.yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Dieselbe Aktion für mehrere Meldungen: erledigen, übernehmen lassen oder wieder freigeben.</summary>
+    /// <param name="betreuer">Wem sie zugewiesen werden. <see cref="Niemand"/> nimmt sie allen.</param>
+    public IActionResult OnPostSammel(Guid[] wahl, string? aktion, long? betreuer, string? zurueck) {
+        var geaendert = 0;
+        foreach (var id in wahl.Distinct().Take(Meldungen.JeAntwort)) {
+            switch (aktion) {
+                case "erledigen":
+                    try {
+                        meldungen.StatusSetzen(id, MeldungsStatus.Erledigt, null, null, Weg.Pc, User.Betreuer());
+                        geaendert++;
+                    } catch (ApiFehler) {
+                        // Schon erledigt oder inzwischen gelöscht.
+                    }
+                    break;
+                case "zuweisen" when betreuer is { } wer && meldungen.ZustaendigSetzen(id, wer == Niemand ? null : wer):
+                    geaendert++;
+                    break;
+            }
+        }
+        if (geaendert > 0) {
+            aenderungen.Von(User, aktion == "erledigen" ? "Meldungen gesammelt erledigt" : "Meldungen gesammelt zugewiesen",
+                aktion == "erledigen" ? $"{geaendert} Meldungen" : $"{geaendert} Meldungen an {(betreuer == Niemand ? "niemanden" : anmeldung.Lesen(betreuer ?? 0)?.Name)}");
+        }
+        var wohin = Url.IsLocalUrl(zurueck) && zurueck.StartsWith("/meldungen", StringComparison.Ordinal) ? zurueck : "/meldungen";
+        return LocalRedirect(wohin + (wohin.Contains('?', StringComparison.Ordinal) ? "&" : "?") + $"geaendert={geaendert}");
     }
 
     public IActionResult OnPost(string? suche, long? kunde, Dringlichkeit? dringlichkeit) {

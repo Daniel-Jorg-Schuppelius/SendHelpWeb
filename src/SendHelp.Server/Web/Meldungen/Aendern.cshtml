@@ -23,6 +23,15 @@
             @if (m.Status != MeldungsStatus.Erledigt) {
                 <p class="leise">Wird die Meldung damit zur dringendsten, ruft der Dienst wie bei einer neuen an.</p>
             }
+            @if (Model.Betreuer.Count > 1) {
+                <input type="hidden" name="mitZustaendig" value="true">
+                <label>Zuständig
+                    <select name="zustaendig">
+                        <option value="">Noch niemand</option>
+                        @foreach (var b in Model.Betreuer) {<option value="@b.Id" selected="@(b.Id == Model.Zustaendig)">@b.Name</option>}
+                    </select>
+                </label>
+            }
             @if (Model.Eigene) {
                 <label>Text <textarea name="text" rows="5" maxlength="@Grenzen.Text" required>@m.Text</textarea></label>
                 <label>Kunde und Computer

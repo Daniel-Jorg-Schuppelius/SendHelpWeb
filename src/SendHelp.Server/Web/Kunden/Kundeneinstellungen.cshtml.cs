@@ -6,7 +6,7 @@ namespace SendHelp.Server.Web;
 
 /// <summary>Was man selten braucht: Kundencode, Anruf, Zugänge und Löschen.</summary>
 public sealed class KundeneinstellungenModel(
-    Kunden kunden, Kundencodes kundencodes, Geraete geraete, Arbeitsplaetze arbeitsplaetze, Meldungen meldungen, Termine termine) : PageModel {
+    Kunden kunden, Kundencodes kundencodes, Geraete geraete, Arbeitsplaetze arbeitsplaetze, Meldungen meldungen, Termine termine, Inventar inventar, Aenderungen aenderungen) : PageModel {
     public Kunde Kunde { get; private set; } = null!;
     public Kundenkopf Kopf { get; private set; } = null!;
     public IReadOnlyList<Computer> Computer { get; private set; } = [];
@@ -33,6 +33,7 @@ public sealed class KundeneinstellungenModel(
         }
         try {
             Neu = Einmalig.Kundencode(kunde.Name, kundencodes.Anlegen(kunde.Name, dauer), dauer);
+            aenderungen.Von(User, "Kundencode erzeugt", $"{kunde.Name}, gilt {Kundencodes.Dauertext(dauer)}");
         } catch (ApiFehler e) {
             Fehler = e.Message;
         }
@@ -45,7 +46,9 @@ public sealed class KundeneinstellungenModel(
     }
 
     public IActionResult OnPostPcSperren(long id, long pc, bool sperren) {
-        geraete.Sperren(id, pc, sperren);
+        if (geraete.Lesen(pc) is { } g && geraete.Sperren(id, pc, sperren)) {
+            aenderungen.Von(User, sperren ? "PC gesperrt" : "PC freigegeben", $"{g.Rechner} ({kunden.Lesen(id)?.Name})");
+        }
         return Zurueck(id, "pcs");
     }
 
@@ -63,8 +66,9 @@ public sealed class KundeneinstellungenModel(
     }
 
     public IActionResult OnPostSperren(long id, long platz, bool sperren) {
-        if (kunden.Computer(id).Exists(c => c.Id == platz)) {
+        if (kunden.Computer(id).Find(c => c.Id == platz) is { } c) {
             arbeitsplaetze.Sperren(platz, sperren);
+            aenderungen.Von(User, sperren ? "Benutzer gesperrt" : "Benutzer freigegeben", $"{c.Benutzer} an {c.Rechner} ({kunden.Lesen(id)?.Name})");
         }
         return Zurueck(id, "computer");
     }
@@ -74,6 +78,8 @@ public sealed class KundeneinstellungenModel(
         if (geraete.Lesen(pc) is not { } g || g.KundeId != id || !geraete.Umhaengen(pc, ziel)) {
             return MitFehler(id, "Diesen PC oder Kunden gibt es nicht mehr.");
         }
+        inventar.Umziehen(id, g.Rechner, ziel);
+        aenderungen.Von(User, "PC umgehängt", $"{g.Rechner}: von {kunden.Lesen(id)?.Name} zu {kunden.Lesen(ziel)?.Name}");
         return Zurueck(id, "pcs");
     }
 
@@ -83,8 +89,13 @@ public sealed class KundeneinstellungenModel(
         if (platz.Length == 0 || !platz.All(eigene.Contains) || kunden.Lesen(ziel) is null) {
             return MitFehler(id, "Diesen Computer oder Kunden gibt es nicht mehr.");
         }
+        var rechner = kunden.Computer(id).Where(c => platz.Contains(c.Id)).Select(c => c.Rechner).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         foreach (var p in platz) {
             arbeitsplaetze.Umhaengen(p, ziel);
+        }
+        foreach (var r in rechner) {
+            inventar.Umziehen(id, r, ziel);
+            aenderungen.Von(User, "PC umgehängt", $"{r}: von {kunden.Lesen(id)?.Name} zu {kunden.Lesen(ziel)?.Name}");
         }
         return Zurueck(id, "pcs");
     }
@@ -98,7 +109,9 @@ public sealed class KundeneinstellungenModel(
     }
 
     public IActionResult OnPostLoesen(long id) {
-        kunden.FremdLoesen(id);
+        if (kunden.FremdLoesen(id)) {
+            aenderungen.Von(User, "Verknüpfung mit angebundenem Programm gelöst", kunden.Lesen(id)?.Name);
+        }
         return Zurueck(id, "anbindung");
     }
 

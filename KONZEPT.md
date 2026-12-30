@@ -285,6 +285,9 @@ Technische Vorgaben:
   Server und die Sicherungen sind verschlüsselt.
 - Der Dienst protokolliert je Anfrage Zeit, IP-Adresse, Methode, Pfad und Ergebnis, um Angriffe auch nachträglich zu
   erkennen. Das Protokoll wird spätestens nach 30 Tagen gelöscht und liegt nicht in den Sicherungen.
+- Was Betreuer in der Verwaltung ändern, sperren, umhängen oder löschen, steht mit Betreuer, Zeit und Namen des Betroffenen im
+  Änderungsprotokoll. Es wird nach einem Jahr gelöscht und nennt auch Gelöschtes weiter beim Namen, etwa einen Kunden.
+- Standort, Seriennummer, Garantie und Notiz zu einem PC trägt der Betreuer ein; sie verschwinden mit dem PC.
 - Meldungstext und Diagnose stehen nie in Protokollen, Ansagen oder E-Mails.
 - Der Telefonanbieter überträgt bei einem Anruf den Namen des Kunden in der Ansage. Auf Wunsch wird
   stattdessen eine Kundennummer angesagt, bei Steuerbüros und Pflegediensten ist das die Vorgabe.

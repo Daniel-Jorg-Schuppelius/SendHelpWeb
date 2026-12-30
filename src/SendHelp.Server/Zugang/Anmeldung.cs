@@ -5,6 +5,11 @@ public sealed record BetreuerZugang(string Kennwort, string Geheimnis);
 /// <param name="Mail">Unter dieser Adresse führt workDiary den Betreuer.</param>
 public sealed record Betreuerkonto(long Id, string Name, string? Mail);
 
+/// <summary>Ein Betreuer in der Verwaltung, mit dem, was man vor dem Zurücksetzen oder Löschen wissen will.</summary>
+/// <param name="Sitzungen">Wie oft er gerade angemeldet ist.</param>
+/// <param name="Empfaenger">Die Empfänger, die für ihn zählen.</param>
+public sealed record Betreuerstand(long Id, string Name, string? Mail, DateTime? AngemeldetUm, int Sitzungen, string? Empfaenger);
+
 /// <summary>
 /// Anmeldung an der Webübersicht: vom Dienst erzeugtes Kennwort und Einmalcode. Sitzungen stehen in der
 /// Datenbank, damit sie sich beenden lassen und einen Neustart überstehen.
@@ -53,7 +58,7 @@ public sealed class Anmeldung(Datenbank datenbank, TimeProvider uhr) {
         if (treffer.Count == 0 || Totp.Pruefen(treffer[0].Geheimnis, code, uhr.GetUtcNow(), treffer[0].Schritt) is not { } schritt) {
             return null;
         }
-        db.Ausfuehren("UPDATE betreuer SET totp_schritt = $schritt WHERE id = $id", ("$schritt", schritt), ("$id", treffer[0].Id));
+        db.Ausfuehren("UPDATE betreuer SET totp_schritt = $schritt, angemeldet_um = $jetzt WHERE id = $id", ("$schritt", schritt), ("$id", treffer[0].Id), ("$jetzt", Jetzt.Millisekunden()));
         db.Ausfuehren("DELETE FROM sitzungen WHERE gueltig_bis <= $jetzt", ("$jetzt", Jetzt.Millisekunden()));
         var sitzung = Schluessel.Neu();
         db.Ausfuehren("INSERT INTO sitzungen (schluessel_hash, betreuer_id, gueltig_bis) VALUES ($hash, $id, $bis)",
@@ -89,6 +94,44 @@ public sealed class Anmeldung(Datenbank datenbank, TimeProvider uhr) {
         using var db = datenbank.Oeffnen();
         return db.Zeilen("SELECT id, name, mail FROM betreuer ORDER BY name COLLATE NOCASE", KontoLesen);
     }
+
+    public List<Betreuerstand> Uebersicht() {
+        using var db = datenbank.Oeffnen();
+        return db.Zeilen("""
+            SELECT b.id, b.name, b.mail, b.angemeldet_um,
+                   (SELECT COUNT(*) FROM sitzungen s WHERE s.betreuer_id = b.id AND s.gueltig_bis > $jetzt),
+                   (SELECT group_concat(e.name, ', ') FROM empfaenger e WHERE e.betreuer_id = b.id) AS empfaenger
+            FROM betreuer b ORDER BY b.name COLLATE NOCASE
+            """, z => new Betreuerstand(z.GetInt64(0), z.GetString(1), z.TextOderNull("mail"), z.ZeitOderNull("angemeldet_um"), z.GetInt32(4), z.TextOderNull("empfaenger")),
+            ("$jetzt", Jetzt.Millisekunden()));
+    }
+
+    /// <summary>
+    /// Ein neues Kennwort für den Betreuer selbst. Es ist wieder zufällig: Ein selbst gewähltes hielte dem schnellen Hash nicht stand.
+    /// Das Geheimnis der Authenticator-App bleibt, alle anderen Sitzungen enden.
+    /// </summary>
+    /// <param name="sitzung">Die Sitzung, in der er es verlangt. Sie bleibt.</param>
+    public string? KennwortErneuern(long id, string? sitzung) {
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        var kennwort = Schluessel.NeuerKundencode();
+        if (db.Ausfuehren("UPDATE betreuer SET kennwort_hash = $hash WHERE id = $id", ("$id", id), ("$hash", Schluessel.HashKundencode(kennwort))) != 1) {
+            return null;
+        }
+        AndereBeenden(db, id, sitzung);
+        tx.Commit();
+        return kennwort;
+    }
+
+    /// <summary>Meldet den Betreuer überall ab, außer in dieser Sitzung.</summary>
+    /// <returns>Wie viele Sitzungen endeten.</returns>
+    public int AndereSitzungenBeenden(long id, string? sitzung) {
+        using var db = datenbank.Oeffnen();
+        return AndereBeenden(db, id, sitzung);
+    }
+
+    private static int AndereBeenden(Microsoft.Data.Sqlite.SqliteConnection db, long id, string? sitzung) =>
+        db.Ausfuehren("DELETE FROM sitzungen WHERE betreuer_id = $id AND schluessel_hash <> $hash", ("$id", id), ("$hash", sitzung is null ? "" : Schluessel.Hash(sitzung)));
 
     public Betreuerkonto? Lesen(long id) {
         using var db = datenbank.Oeffnen();

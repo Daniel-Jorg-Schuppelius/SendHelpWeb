@@ -7,8 +7,8 @@ namespace SendHelp.Server.Web;
 /// Die Zugänge zur Webübersicht: anlegen, umbenennen, zurücksetzen und löschen. Was einen Zugang öffnet oder neu
 /// vergibt, verlangt einen frischen Einmalcode, denn ein Betreuer sieht alle Meldungen aller Kunden.
 /// </summary>
-public sealed class BetreuerModel(Anmeldung anmeldung, Bestaetigung bestaetigung) : PageModel {
-    public IReadOnlyList<Betreuerkonto> Liste { get; private set; } = [];
+public sealed class BetreuerModel(Anmeldung anmeldung, Bestaetigung bestaetigung, Aenderungen aenderungen) : PageModel {
+    public IReadOnlyList<Betreuerstand> Liste { get; private set; } = [];
     public Einmalig? Neu { get; private set; }
     public string? Fehler { get; private set; }
 
@@ -17,7 +17,7 @@ public sealed class BetreuerModel(Anmeldung anmeldung, Bestaetigung bestaetigung
 
     public long Ich => User.Betreuer();
 
-    public void OnGet() => Liste = anmeldung.Liste();
+    public void OnGet() => Liste = anmeldung.Uebersicht();
 
     public IActionResult OnPostAnlegen(string? name, string? code) {
         Name = name = name?.Trim() ?? "";
@@ -27,13 +27,18 @@ public sealed class BetreuerModel(Anmeldung anmeldung, Bestaetigung bestaetigung
             Fehler = $"Den Betreuer „{name}“ gibt es schon.";
         } else if ((Fehler = bestaetigung.Fehler(HttpContext, code)) is null) {
             (Neu, Name) = (Einmalig.Zugang(name, anmeldung.Anlegen(name)), null);
+            aenderungen.Von(User, "Betreuer angelegt", name);
         }
         OnGet();
         return Page();
     }
 
     public IActionResult OnPostSpeichern(long id, string? name, string? mail) {
+        var alt = anmeldung.Lesen(id);
         if ((Fehler = anmeldung.Aendern(id, name, mail)) is null) {
+            if (anmeldung.Lesen(id) is { } neu && neu != alt) {
+                aenderungen.Von(User, "Betreuer geändert", alt?.Name == neu.Name ? neu.Name : $"{alt?.Name} heißt jetzt {neu.Name}");
+            }
             return RedirectToPage();
         }
         OnGet();
@@ -47,8 +52,18 @@ public sealed class BetreuerModel(Anmeldung anmeldung, Bestaetigung bestaetigung
         }
         if ((Fehler = bestaetigung.Fehler(HttpContext, code)) is null) {
             Neu = Einmalig.Zugang(betreuer.Name, anmeldung.Zuruecksetzen(betreuer.Name));
+            aenderungen.Von(User, "Zugang eines Betreuers zurückgesetzt", betreuer.Name);
         }
         OnGet();
         return Page();
+    }
+
+    /// <summary>Beendet alle Sitzungen eines anderen Betreuers, etwa wenn sein Browser irgendwo offen steht. Sein Zugang bleibt.</summary>
+    public IActionResult OnPostAbmelden(long id) {
+        if (id != Ich && anmeldung.Lesen(id) is { } betreuer) {
+            anmeldung.SitzungenBeenden(betreuer.Name);
+            aenderungen.Von(User, "Betreuer abgemeldet", betreuer.Name);
+        }
+        return RedirectToPage();
     }
 }

@@ -1,0 +1,19 @@
+@* Steht über jeder Seite der Verwaltung, damit man zwischen ihnen wechselt, ohne zurückzugehen. *@
+@model string
+@{
+    var seiten = new (string Name, string Titel, string Adresse)[] {
+        ("betrieb", "Betrieb", "/verwaltung"), ("betreuer", "Betreuer", "/betreuer"), ("empfaenger", "Empfänger", "/empfaenger"),
+        ("anbindungen", "Anbindungen", "/anbindungen"), ("einstellungen", "Einstellungen", "/einstellungen"), ("servicezeiten", "Servicezeiten", "/servicezeiten"),
+        ("bausteine", "Textbausteine", "/bausteine"), ("zugriffe", "Zugriffe", "/zugriffe"), ("protokoll", "Protokoll", "/protokoll"),
+    };
+}
+<header class="aktenkopf">
+    <div class="titelzeile">
+        <div class="titel"><h1>Verwaltung</h1></div>
+    </div>
+    <nav class="blattreiter" aria-label="Verwaltung">
+        @foreach (var s in seiten) {
+            <a href="@s.Adresse" aria-current="@(s.Name == Model ? "page" : null)">@s.Titel</a>
+        }
+    </nav>
+</header>

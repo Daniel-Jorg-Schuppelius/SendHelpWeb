@@ -1,0 +1,80 @@
+@page "/empfaenger"
+@model EmpfaengerModel
+@{
+    ViewData["Title"] = "Empfänger";
+    ViewData["Bereich"] = "verwaltung";
+}
+<partial name="_Verwaltungskopf" model='"empfaenger"' />
+<partial name="_Einmalig" model="Model.Neu" />
+@if (Model.Fehler is not null) {
+    <p class="fehler" role="alert">@Model.Fehler</p>
+}
+<div class="kopf">
+    <p>SendHelp auf den PCs der Betreuer. Ein Empfänger liest dauerhaft alle Meldungen mit.</p>
+    <details class="menue rechts" open="@Model.NeuOffen">
+        <summary class="knopf haupt">Empfänger einrichten</summary>
+        <form method="post" asp-page-handler="Empfaenger" class="flaeche formular">
+            <label>Name <input name="name" value="@Model.Name" maxlength="@Grenzen.Name" placeholder="Büro" required></label>
+            <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
+            <button class="haupt">Einrichten</button>
+            <p class="leise">Der Schlüssel erscheint danach genau einmal. Trag ihn im Empfänger-Programm ein.</p>
+        </form>
+    </details>
+</div>
+@if (Model.Liste.Count == 0) {
+    <p class="leer">Noch kein Empfänger eingerichtet.</p>
+} else {
+    <div class="karte tabelle">
+        <table class="daten stapel">
+            <thead><tr><th scope="col">Empfänger</th><th scope="col">Stand</th><th scope="col">Zuletzt gemeldet</th><th scope="col">Zählt für</th><th scope="col"><span class="nur-vorlesen">Aktionen</span></th></tr></thead>
+            <tbody>
+                @foreach (var e in Model.Liste) {
+                    <tr class="@(e.Gesperrt ? "gesperrt" : null)">
+                        <th scope="row">@e.Name</th>
+                        <td data-name="Stand"><span class="marke @(!e.Gesperrt && Model.Verbunden(e) ? "gut" : null)">@(e.Gesperrt ? "Gesperrt" : Model.Verbunden(e) ? "Verbunden" : "Nicht verbunden")</span></td>
+                        <td data-name="Zuletzt gemeldet">@(e.ZuletztUm is { } um ? Ansicht.Zeit(um) : "Noch nie")</td>
+                        <td data-name="Zählt für">
+                            <form method="post" asp-page-handler="Zuordnen" class="reihe" data-sofort>
+                                <input type="hidden" name="id" value="@e.Id">
+                                <select name="betreuer" aria-label="@e.Name zählt für">
+                                    <option value="">Niemanden</option>
+                                    @foreach (var b in Model.Betreuer) {
+                                        <option value="@b.Id" selected="@(b.Id == e.BetreuerId)">@b.Name</option>
+                                    }
+                                </select>
+                                <button>Zuordnen</button>
+                            </form>
+                            @if (e.BetreuerId is null) {<small class="leise">Noch niemandem zugeordnet</small>}
+                        </td>
+                        <td class="knopfzelle">
+                            <div class="knoepfe">
+                                <form method="post" asp-page-handler="Sperren">
+                                    <input type="hidden" name="name" value="@e.Name">
+                                    <button name="sperren" value="@(e.Gesperrt ? "false" : "true")">@(e.Gesperrt ? "Freigeben" : "Sperren")</button>
+                                </form>
+                                <details class="menue rechts">
+                                    <summary class="knopf">Bearbeiten</summary>
+                                    <div class="flaeche formular">
+                                        <form method="post" asp-page-handler="EmpfaengerName" class="reihe">
+                                            <input type="hidden" name="id" value="@e.Id">
+                                            <label class="breit">Name <input name="name" value="@e.Name" maxlength="@Grenzen.Name" required></label>
+                                            <button>Umbenennen</button>
+                                        </form>
+                                        <form method="post" asp-page-handler="EmpfaengerSchluessel" class="reihe">
+                                            <input type="hidden" name="id" value="@e.Id">
+                                            <label class="breit">Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
+                                            <button>Schlüssel erneuern</button>
+                                        </form>
+                                        <p class="leise">Der bisherige Schlüssel gilt danach sofort nicht mehr.</p>
+                                        <a class="knopf gefahr" href="/loeschen/empfaenger/@e.Id">Löschen</a>
+                                    </div>
+                                </details>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <p class="leise">Was an einem Empfänger erledigt wird, zählt für den Betreuer, dem er zugeordnet ist. Ohne Zuordnung steht im Verlauf niemand dabei.</p>
+}

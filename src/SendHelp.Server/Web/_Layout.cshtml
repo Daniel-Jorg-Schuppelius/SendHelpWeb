@@ -70,6 +70,7 @@
                         <summary title="@wer"><span class="kuerzel" aria-hidden="true">@Ansicht.Kuerzel(wer)</span><span class="nur-vorlesen">Angemeldet als @wer</span></summary>
                         <div class="flaeche">
                             <p><b>@wer</b></p>
+                            <a href="/profil">Mein Zugang</a>
                             <div id="farben" class="umschalter" role="group" aria-label="Farben" hidden>
                                 @foreach (var (wert, name) in new[] { ("", "Automatisch"), ("hell", "Hell"), ("dunkel", "Dunkel") }) {
                                     <button type="button" value="@wert" aria-pressed="@((farben ?? "") == wert ? "true" : "false")">@name</button>

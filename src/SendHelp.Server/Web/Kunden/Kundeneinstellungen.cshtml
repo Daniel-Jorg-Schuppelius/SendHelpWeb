@@ -37,7 +37,7 @@
         <ul class="zeilen" id="computer">
             @foreach (var p in Model.Pcs) {
                 <li class="@(p.Gesperrt ? "gesperrt" : null)">
-                    <div><b>@p.Rechner</b> @if (p.Gesperrt) {<span class="marke">Gesperrt</span>}<small>Eingerichtet @Ansicht.Zeit(p.AngelegtUm), zuletzt verbunden @Ansicht.Zeit(p.ZuletztUm)</small></div>
+                    <div>@if (Model.Computer.FirstOrDefault(c => c.GeraetId == p.Id) is { } erster) {<a href="/computer/@erster.Id"><b>@p.Rechner</b></a>} else {<b>@p.Rechner</b>} @if (p.Gesperrt) {<span class="marke">Gesperrt</span>}<small>Eingerichtet @Ansicht.Zeit(p.AngelegtUm), zuletzt verbunden @Ansicht.Zeit(p.ZuletztUm)</small></div>
                     <div class="knoepfe">
                         <form method="post" asp-page-handler="PcSperren">
                             <input type="hidden" name="pc" value="@p.Id">
@@ -66,7 +66,7 @@
             }
             @foreach (var ohne in Model.Computer.Where(c => c.GeraetId is null).GroupBy(c => c.Rechner, StringComparer.OrdinalIgnoreCase)) {
                 <li>
-                    <div><b>@ohne.First().Rechner</b><small>Früher angemeldet, noch ohne eigenen PC-Zugang</small></div>
+                    <div><a href="/computer/@ohne.First().Id"><b>@ohne.First().Rechner</b></a><small>Früher angemeldet, noch ohne eigenen PC-Zugang</small></div>
                     <partial name="_Benutzer" model="ohne" />
                     @if (Model.Andere.Count > 0) {
                         <details>

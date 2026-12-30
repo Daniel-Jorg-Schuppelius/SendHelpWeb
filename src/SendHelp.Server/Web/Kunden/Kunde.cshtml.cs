@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace SendHelp.Server.Web;
 
-public sealed class KundeModel(Kunden kunden, Meldungen meldungen, Zeiten zeiten, Termine termine, Statistik statistik, Ansicht ansicht) : PageModel {
+public sealed class KundeModel(Kunden kunden, Meldungen meldungen, Zeiten zeiten, Termine termine, Statistik statistik, Ansicht ansicht, Arbeitsplaetze arbeitsplaetze, Aenderungen aenderungen) : PageModel {
     /// <summary>So viele stehen auf der Übersicht, mehr auf dem Blatt "Meldungen".</summary>
     public const int Letzte = 6;
 
@@ -35,7 +35,7 @@ public sealed class KundeModel(Kunden kunden, Meldungen meldungen, Zeiten zeiten
             return NotFound();
         }
         Kunde = kunde;
-        Kopf = Kundenkopf.Bauen(kunde, reiter is "meldungen" or "computer" or "zeiten" or "termine" or "kontakte" ? reiter : Kundenkopf.Uebersicht, kunden, meldungen, termine);
+        Kopf = Kundenkopf.Bauen(kunde, reiter is "meldungen" or "computer" or "benutzer" or "zeiten" or "termine" or "kontakte" ? reiter : Kundenkopf.Uebersicht, kunden, meldungen, termine);
         Computer = kunden.Computer(id);
         // Offenes steht immer oben, auch wenn es schon länger liegt.
         Verlauf = [.. meldungen.Liste(nurOffene: true, id), .. meldungen.Liste(nurOffene: false, id).Where(z => z.Meldung.Status == MeldungsStatus.Erledigt)];
@@ -48,6 +48,25 @@ public sealed class KundeModel(Kunden kunden, Meldungen meldungen, Zeiten zeiten
         (NichtAbgerechnet, NichtAbgerechnetSeit) = (offen.Sum(z => z.Minuten), offen.Count == 0 ? null : offen.Min(z => z.Tag));
         ZeitenVormonat = zeiten.Monat(ansicht.Heute.AddMonths(-1), id);
         return Page();
+    }
+
+    /// <summary>Für das Blatt "Benutzer": wie viele Meldungen jeder Benutzer an jedem PC geschickt hat.</summary>
+    public Dictionary<long, int> Meldungszahl => _meldungszahl ??= kunden.MeldungenJePlatz(Kunde.Id);
+    private Dictionary<long, int>? _meldungszahl;
+
+    /// <summary>Sperrt einen Menschen an allen PCs des Kunden, etwa wenn er das Unternehmen verlässt.</summary>
+    public IActionResult OnPostBenutzerSperren(long id, string? benutzer, bool sperren) {
+        if (kunden.Lesen(id) is not { } kunde) {
+            return NotFound();
+        }
+        var plaetze = kunden.Computer(id).Where(c => string.Equals(c.Benutzer, benutzer, StringComparison.OrdinalIgnoreCase)).ToList();
+        foreach (var p in plaetze) {
+            arbeitsplaetze.Sperren(p.Id, sperren);
+        }
+        if (plaetze.Count > 0) {
+            aenderungen.Von(User, sperren ? "Benutzer gesperrt" : "Benutzer freigegeben", $"{plaetze[0].Benutzer} an {string.Join(", ", plaetze.Select(p => p.Rechner))} ({kunde.Name})");
+        }
+        return RedirectToPage(new { id, reiter = "benutzer" });
     }
 
     public IActionResult OnPostKontakt(long id, Stammdaten daten) {
