@@ -62,6 +62,8 @@ public sealed class Maileinstellungen {
 
     public bool Eingerichtet => An.Length > 0;
 
+    private bool AufDiesemRechner => Server is "localhost" || (System.Net.IPAddress.TryParse(Server, out var adresse) && System.Net.IPAddress.IsLoopback(adresse));
+
     public IReadOnlyList<string> Empfaenger => An.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     public string? Fehler() =>
@@ -70,5 +72,6 @@ public sealed class Maileinstellungen {
         : An.Length > 0 && (Server.Length == 0 || Uri.CheckHostName(Server) == UriHostNameType.Unknown) ? "Der Mailserver muss ein Rechnername oder eine IP-Adresse sein."
         : Port is < 1 or > 65535 ? "Den Port gibt es nicht."
         : Benutzer.Length == 0 && Kennwort.Length > 0 ? "Zum Kennwort fehlt der Benutzer."
+        : Benutzer.Length > 0 && !Verschluesselt && !AufDiesemRechner ? "Mit Anmeldung nur verschlüsselt: Sonst ginge das Kennwort lesbar durchs Netz."
         : null;
 }

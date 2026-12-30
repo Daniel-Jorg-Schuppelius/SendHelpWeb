@@ -59,9 +59,40 @@ public sealed class Termine(Datenbank datenbank, TimeProvider uhr) {
 
     private static string? Leer(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
+    /// <summary>
+    /// Nimmt die Termine zu Meldungen mit, die zu einem anderen Kunden gewandert sind. Gehört einer davon zu einer Reihe,
+    /// wandert die ganze Reihe: Sonst blieben die Folgetermine und alle künftigen beim alten Kunden.
+    /// </summary>
+    /// <param name="meldungen">Bedingung auf die Spalte meldung_id.</param>
+    internal static void ZuKunde(SqliteConnection db, long kunde, string meldungen, params (string Name, object? Wert)[] werte) {
+        (string, object?)[] alle = [("$ziel", kunde), .. werte];
+        var reihen = $"IN (SELECT serie_id FROM termine WHERE serie_id IS NOT NULL AND meldung_id {meldungen})";
+        db.Ausfuehren($"UPDATE serien SET kunde_id = $ziel WHERE kunde_id <> $ziel AND id {reihen}", alle);
+        db.Ausfuehren($"UPDATE termine SET kunde_id = $ziel WHERE kunde_id <> $ziel AND (meldung_id {meldungen} OR serie_id {reihen})", alle);
+    }
+
+    /// <summary>Neuer Stand für Termine, bei denen sich nur der mitgelieferte Name von Kunde oder Betreuer geändert hat.</summary>
+    /// <param name="bedingung">Bedingung auf termine.</param>
+    internal static void Anstossen(SqliteConnection db, string bedingung, params (string Name, object? Wert)[] werte) =>
+        db.Ausfuehren($"UPDATE termine SET stand = stand WHERE {bedingung}", werte); // Den Stand vergibt der Auslöser termine_anders.
+
     public void MitgeteiltSetzen(long id) => Setzen(id, "mitgeteilt = 1");
 
-    public void ErledigtSetzen(long id) => Setzen(id, "erledigt = 1");
+    /// <summary>Hakt ab und trägt in derselben Transaktion die Zeit dazu ein.</summary>
+    /// <returns>Falsch, wenn er schon abgehakt war: Ein doppelter Klick trägt die Zeit nicht zweimal ein.</returns>
+    public bool Erledigen(long id, Action<SqliteConnection>? dazu = null) {
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        var neu = db.Ausfuehren("UPDATE termine SET erledigt = 1 WHERE id = $id AND erledigt = 0", ("$id", id)) == 1;
+        if (neu) {
+            dazu?.Invoke(db);
+        }
+        tx.Commit();
+        return neu;
+    }
+
+    /// <summary>Nimmt den Haken zurück. Eine dabei eingetragene Zeit bleibt stehen und lässt sich bei den Zeiten löschen.</summary>
+    public void WiederOffen(long id) => Setzen(id, "erledigt = 0");
 
     private void Setzen(long id, string was) {
         using var db = datenbank.Oeffnen();

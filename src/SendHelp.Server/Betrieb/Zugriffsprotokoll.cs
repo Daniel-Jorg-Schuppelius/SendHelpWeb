@@ -7,6 +7,9 @@ public enum Zugang { Keiner, Programm, Webseite }
 
 /// <param name="Um">In der Ortszeit des Servers.</param>
 public sealed record Zugriff(DateTime Um, string Adresse, string Methode, string Pfad, int Status) {
+    /// <summary>Der angemeldete Betreuer. Null ohne Anmeldung und in Zeilen von früher.</summary>
+    public string? Wer { get; init; }
+
     private static readonly HashSet<string> Offen = new(["/uebersicht.css", "/sendhelp.js", "/diagramme.js", "/chart.js", "/favicon.ico"], StringComparer.OrdinalIgnoreCase);
 
     private bool Anmeldeseite => Pfad.TrimEnd('/').Equals("/anmelden", StringComparison.OrdinalIgnoreCase);
@@ -27,9 +30,9 @@ public sealed record Zugriff(DateTime Um, string Adresse, string Methode, string
 
     /// <returns>Null bei einer unvollständigen Zeile.</returns>
     public static Zugriff? Lesen(string zeile) =>
-        zeile.Split(' ') is [var um, var adresse, var methode, var pfad, var status]
+        zeile.Split(' ') is [var um, var adresse, var methode, var pfad, var status, .. var mehr] && mehr.Length <= 1
         && DateTimeOffset.TryParse(um, CultureInfo.InvariantCulture, DateTimeStyles.None, out var zeit) && int.TryParse(status, NumberStyles.None, CultureInfo.InvariantCulture, out var nr)
-            ? new(zeit.DateTime, adresse, methode, pfad, nr) : null;
+            ? new(zeit.DateTime, adresse, methode, pfad, nr) { Wer = mehr is [{ Length: > 0 } wer] ? Uri.UnescapeDataString(wer) : null } : null;
 }
 
 /// <summary>Alles, was von einer Adresse kam.</summary>
@@ -62,7 +65,8 @@ public sealed class Zugriffsprotokoll(string ordner, Loeschfristen fristen, Time
         void Schreiben(int status) {
             if (!fertig) {
                 fertig = true;
-                Anhaengen(beginn, adresse, http.Request.Method, pfad, status);
+                // Erst jetzt gelesen: Wer es ist, steht erst nach der Anmeldung fest, und die kommt nach diesem Schritt.
+                Anhaengen(beginn, adresse, http.Request.Method, pfad, status, http.User.Identity is { IsAuthenticated: true, Name: { } name } ? name : null);
             }
         }
         // Schon beim Beginn der Antwort: Eine Live-Verbindung bleibt stundenlang offen.
@@ -83,11 +87,12 @@ public sealed class Zugriffsprotokoll(string ordner, Loeschfristen fristen, Time
         }
     }
 
-    private void Anhaengen(DateTimeOffset beginn, IPAddress? adresse, string methode, PathString pfad, int status) {
+    /// <param name="wer">Der angemeldete Betreuer: So lässt sich nachlesen, wer etwas geändert oder gelöscht hat.</param>
+    private void Anhaengen(DateTimeOffset beginn, IPAddress? adresse, string methode, PathString pfad, int status, string? wer) {
         // Nur der Pfad, kodiert und ohne den Teil nach dem Fragezeichen: So entstehen weder fremde Zeilen noch landen Eingaben hier.
         var ziel = pfad.ToUriComponent();
         var zeile = string.Create(CultureInfo.InvariantCulture,
-            $"{beginn:yyyy-MM-ddTHH:mm:sszzz} {(adresse is { IsIPv4MappedToIPv6: true } ? adresse.MapToIPv4() : adresse)?.ToString() ?? "-"} {methode} {(ziel.Length > 200 ? ziel[..200] : ziel)} {status}\n");
+            $"{beginn:yyyy-MM-ddTHH:mm:sszzz} {(adresse is { IsIPv4MappedToIPv6: true } ? adresse.MapToIPv4() : adresse)?.ToString() ?? "-"} {methode} {(ziel.Length > 200 ? ziel[..200] : ziel)} {status}{(wer is null ? "" : " " + Uri.EscapeDataString(wer))}\n");
         var tag = DateOnly.FromDateTime(beginn.DateTime);
         lock (_sperre) {
             try {

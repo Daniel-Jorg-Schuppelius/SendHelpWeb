@@ -43,7 +43,7 @@ public sealed partial class VerwaltungswebTests : Webtest {
 
         var neu = Einmaliges().Match(await Gesendet("/kunden/1/einstellungen", "/kunden/1/einstellungen?handler=Code", ("dauer", "1w"))).Groups[1].Value;
         await _dienst.Arbeitsplatz(neu, "PC-08");
-        Assert.Contains("1h, 1d oder 1w", await Gesendet("/kunden/1/einstellungen", "/kunden/1/einstellungen?handler=Code", ("dauer", "9y")), StringComparison.Ordinal);
+        Assert.Contains("1h, 1d, 1w oder 4w", await Gesendet("/kunden/1/einstellungen", "/kunden/1/einstellungen?handler=Code", ("dauer", "9y")), StringComparison.Ordinal);
         var seite = await Text("/kunden/1/einstellungen");
         Assert.Contains($"{alt[..4]}-…", seite, StringComparison.Ordinal);
         Assert.Contains($"{neu[..4]}-…", seite, StringComparison.Ordinal);
@@ -101,12 +101,16 @@ public sealed partial class VerwaltungswebTests : Webtest {
         Assert.Contains("Meldungen: 1, davon 1 offen", text, StringComparison.Ordinal);
         Assert.Contains("1:15 Std.", text, StringComparison.Ordinal);
         // Der Code von der Anmeldung ist verbraucht.
-        Assert.Contains("Einmalcode stimmt nicht", await Gesendet(seite, seite, ("name", "Muster & Söhne"), ("code", Code())), StringComparison.Ordinal);
+        Assert.Contains("Einmalcode stimmt nicht", await Gesendet(seite, seite, ("name", "Muster & Söhne"), ("code", Code()), ("ausdruecklich", "true")), StringComparison.Ordinal);
         // Unter der Nummer steht inzwischen womöglich ein anderer Kunde.
-        Assert.Equal(HttpStatusCode.NotFound, (await Absenden(_browser, seite, seite, ("name", "Anderer"), ("code", NeuerCode()))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Absenden(_browser, seite, seite, ("name", "Anderer"), ("code", NeuerCode()), ("ausdruecklich", "true"))).StatusCode);
+        // Die 75 Minuten sind nicht abgerechnet: Ohne den Haken dazu bleibt der Kunde, auch mit richtigem Code.
+        Assert.Contains("1 Eintrag, davon 1 von keinem Programm übernommen", text, StringComparison.Ordinal);
+        Assert.Contains("Bitte erst bestätigen", await Gesendet(seite, seite, ("name", "Muster & Söhne"), ("code", NeuerCode())), StringComparison.Ordinal);
+        Assert.Single(Dienst<Kunden>().Liste());
         Assert.Equal(HttpStatusCode.OK, (await platz.GetAsync("/api/v1/info")).StatusCode);
 
-        var ok = await Absenden(_browser, seite, seite, ("name", "Muster & Söhne"), ("code", Code()));
+        var ok = await Absenden(_browser, seite, seite, ("name", "Muster & Söhne"), ("code", NeuerCode()), ("ausdruecklich", "true"));
         Assert.Equal("/kunden", ok.Headers.Location!.OriginalString);
         Assert.Equal(HttpStatusCode.Unauthorized, (await platz.GetAsync("/api/v1/info")).StatusCode);
         Assert.Empty(Dienst<Kunden>().Liste());
@@ -147,14 +151,16 @@ public sealed partial class VerwaltungswebTests : Webtest {
     }
 
     [Fact]
-    public async Task ZuVieleFalscheEinmalcodesSperrenAuchDasLoeschen() {
+    public async Task ZuVieleFalscheEinmalcodesMeldenAb() {
         await Meldung();
         await Angemeldet();
         const string seite = "/loeschen/kunde/1";
-        for (var i = 0; i < Web.Anmeldebremse.Versuche; i++) {
-            await Gesendet(seite, seite, ("name", "Muster & Söhne"), ("code", "000000"));
+        for (var i = 1; i < Web.Bestaetigung.FehlerJeBetreuer; i++) {
+            Assert.Contains("stimmt nicht", await Gesendet(seite, seite, ("name", "Muster & Söhne"), ("code", "000000")), StringComparison.Ordinal);
         }
-        Assert.Contains("Zu viele Fehlversuche", await Gesendet(seite, seite, ("name", "Muster & Söhne"), ("code", NeuerCode())), StringComparison.Ordinal);
+        Assert.Contains("Du bist abgemeldet", await Gesendet(seite, seite, ("name", "Muster & Söhne"), ("code", "000000")), StringComparison.Ordinal);
+        // Die Sitzung ist beendet: Auch der richtige Code hilft erst nach neuem Anmelden.
+        Assert.StartsWith("/anmelden", (await _browser.GetAsync(seite)).Headers.Location!.OriginalString, StringComparison.Ordinal);
         Assert.Single(Dienst<Kunden>().Liste());
     }
 
@@ -189,9 +195,9 @@ public sealed partial class VerwaltungswebTests : Webtest {
         var daten = await antwort.Content.ReadAsByteArrayAsync();
         Assert.Equal(Encoding.UTF8.GetPreamble(), daten[..3]);
         Assert.Equal("""
-            Datum;Kunde;Minuten;Stunden;Wofür;Betreuer
-            01.01.2027;"Muster";5;0,08;"Tür; Kabel";""
-            31.01.2027;"Muster";90;1,50;"'=HYPERLINK(""x"")";""
+            Datum;Kunde;Minuten;Stunden;Wofür;Betreuer;Beginn;Abgerechnet am;Zu einer Meldung
+            01.01.2027;"Muster";5;0,08;"Tür; Kabel";"";;;nein
+            31.01.2027;"Muster";90;1,50;"'=HYPERLINK(""x"")";"";;;nein
 
             """.ReplaceLineEndings("\r\n"), Encoding.UTF8.GetString(daten[3..]));
         Assert.Contains("\"Andere\"", await _browser.GetStringAsync("/zeiten.csv?monat=2027-01"), StringComparison.Ordinal);

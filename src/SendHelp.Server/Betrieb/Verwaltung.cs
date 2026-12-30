@@ -7,7 +7,7 @@ public static class Verwaltung {
     private const string Hilfe = """
         sendhelp-server                            Dienst starten
         sendhelp-server kunde-anlegen <Name>       Kunde anlegen, zeigt den ersten Kundencode
-        sendhelp-server code-anlegen <Name> [1h|1d|1w]  Weiterer Kundencode, gilt eine Stunde, einen Tag oder eine Woche
+        sendhelp-server code-anlegen <Name> [1h|1d|1w|4w]  Weiterer Kundencode, gilt eine Stunde, einen Tag, eine oder vier Wochen
         sendhelp-server kunde-nachts <Name> ja|nein    Dringendes ruft auch außerhalb der Servicezeiten an
         sendhelp-server kunde-ansage <Name> [Text]     Anderer Name für Anruf und E-Mail, etwa "4711"
         sendhelp-server kunde-loeschen <Name> [ja]     Zeigt, was wegfällt. Mit "ja" löscht es den Kunden endgültig
@@ -22,6 +22,7 @@ public static class Verwaltung {
         sendhelp-server arbeitsplatz-sperren <Nr>
         sendhelp-server arbeitsplatz-loeschen <Nr> [ja]  Wie kunde-loeschen, für einen Arbeitsplatz
         sendhelp-server sichern <Ordner> [Anzahl]  Geprüfte Kopie der Datenbank in den Ordner, behält die neuesten 14 oder so viele wie genannt
+        sendhelp-server wiederherstellen <Datei> [ja]  Prüft eine Sicherung. Mit "ja" ersetzt sie die Datenbank, der Dienst muss dazu angehalten sein
         """;
 
     public static int Ausfuehren(string[] args, IServiceProvider dienste, TextWriter ausgabe) {

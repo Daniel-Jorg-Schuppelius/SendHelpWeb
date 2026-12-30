@@ -16,6 +16,9 @@
     }
     <form method="post" class="formular">
         <input type="hidden" name="name" value="@Model.Name">
+        @if (Model.Ausdruecklich is not null) {
+            <label class="haken"><input type="checkbox" name="ausdruecklich" value="true" required> @Model.Ausdruecklich</label>
+        }
         <label>Einmalcode aus der Authenticator-App <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
         <div class="knoepfe"><button class="gefahr-voll">Endgültig löschen</button><a class="knopf" href="@Model.Zurueck">Abbrechen</a></div>
     </form>

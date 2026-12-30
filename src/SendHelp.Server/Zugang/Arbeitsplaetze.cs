@@ -59,7 +59,7 @@ public sealed class Arbeitsplaetze(Datenbank datenbank, Kundencodes codes, TimeP
             WHERE meldungen.id = nr.id
             """, werte);
         db.Ausfuehren("UPDATE zaehler SET stand = MAX(stand, COALESCE((SELECT MAX(stand) FROM meldungen), 0))");
-        db.Ausfuehren($"UPDATE termine SET kunde_id = $ziel WHERE kunde_id <> $ziel AND meldung_id {meldungen}", [("$ziel", kunde), .. werte]);
+        Termine.ZuKunde(db, kunde, meldungen, werte);
         Zeiten.ZuKunde(db, kunde, meldungen, werte);
     }
 

@@ -11,7 +11,18 @@ public static class Endpunkte {
     private const string EmpfaengerMerker = "Empfaenger";
 
     public static void Einrichten(WebApplication app) {
-        app.MapGet("/health", () => Results.Json(new { status = "ok" }));
+        // Ohne Anmeldung, deshalb ohne Einzelheiten: nur ob die Datenbank antwortet und die Alarmierung ihre Runden dreht.
+        // Was genau nicht stimmt, steht für Betreuer in der Verwaltung.
+        app.MapGet("/health", (Datenbank datenbank, Lebenszeichen puls) => {
+            bool gut;
+            try {
+                using var db = datenbank.Oeffnen();
+                gut = db.Wert<long>("SELECT COUNT(*) FROM zaehler") >= 0 && puls.AlarmLaeuft;
+            } catch (Microsoft.Data.Sqlite.SqliteException) {
+                gut = false;
+            }
+            return Results.Json(new { status = gut ? "ok" : "gestoert" }, statusCode: gut ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
+        });
 
         var api = app.MapGroup("/api/v1");
 
@@ -44,9 +55,10 @@ public static class Endpunkte {
             meldungen.Antworten(Platz(http), id, Kennung(n), Pflicht(n.Text, "text", Grenzen.Nachricht)));
         client.MapPost("/meldungen/{id:guid}/wieder-oeffnen", (Guid id, HttpContext http, Meldungen meldungen) =>
             meldungen.WiederOeffnen(Platz(http), id));
-        client.MapPut("/meldungen/{id:guid}/screenshot", async (Guid id, HttpContext http, Meldungen meldungen) => {
+        client.MapPut("/meldungen/{id:guid}/screenshot", async (Guid id, HttpContext http, Meldungen meldungen, Bildbremse bremse) => {
             var platz = Platz(http);
             meldungen.Auskunft(platz, id); // Fremde Meldung ablehnen, bevor 10 MB übertragen werden.
+            using var frei = bremse.Belegen(platz.Id);
             var (typ, daten) = await Bildpruefung.NeuSchreibenAsync(await BildLesen(http), http.RequestAborted);
             meldungen.ScreenshotSpeichern(platz, id, typ, daten);
             return Results.NoContent();

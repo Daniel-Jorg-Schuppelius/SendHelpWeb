@@ -271,6 +271,10 @@ public sealed class Ansicht(Servicezeiten zeiten, TimeProvider uhr) {
         koepfe.XContentTypeOptions = "nosniff";
         koepfe["Referrer-Policy"] = "no-referrer";
         koepfe.CacheControl = "no-store";
+        // Der Browser fragt danach ein Jahr lang nie mehr unverschlüsselt. Ohne das ließe sich der erste Aufruf abfangen.
+        if (http.Request.IsHttps) {
+            koepfe.StrictTransportSecurity = "max-age=31536000";
+        }
         await weiter(http);
         if (http.Response is { HasStarted: false, StatusCode: >= 400, ContentLength: null, ContentType: null }) {
             http.Response.ContentType = "text/plain; charset=utf-8";

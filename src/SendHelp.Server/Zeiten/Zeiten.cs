@@ -40,13 +40,18 @@ public sealed class Zeiten(Datenbank datenbank, TimeProvider uhr) {
     public void Eintragen(long kunde, Guid? meldung, DateOnly tag, int minuten, string? wofuer, TimeOnly? beginn = null, long? betreuer = null) {
         using var db = datenbank.Oeffnen();
         using var tx = db.BeginTransaction();
+        Eintragen(db, kunde, meldung, tag, minuten, wofuer, beginn, betreuer);
+        tx.Commit();
+    }
+
+    /// <summary>Innerhalb einer Transaktion, die noch mehr tut, etwa die Uhr dazu löscht.</summary>
+    internal static void Eintragen(SqliteConnection db, long kunde, Guid? meldung, DateOnly tag, int minuten, string? wofuer, TimeOnly? beginn, long? betreuer) {
         db.Ausfuehren("""
             INSERT INTO zeiten (kunde_id, meldung_id, tag, minuten, wofuer, beginn, kennung, betreuer_id, stand)
             VALUES ($kunde, $meldung, $tag, $minuten, $wofuer, $beginn, lower(hex(randomblob(8))), $wer, $stand)
             """, ("$beginn", Uhrtext(beginn)), ("$wer", betreuer), ("$stand", NaechsterStand(db)),
             ("$kunde", kunde), ("$meldung", meldung?.ToString()), ("$tag", Tagestext(tag)), ("$minuten", minuten),
             ("$wofuer", string.IsNullOrWhiteSpace(wofuer) ? null : wofuer.Trim()));
-        tx.Commit();
     }
 
     /// <summary>Jede Änderung bekommt einen eigenen Stand. Zwei Zeiten mit demselben könnte ein Abruf in Seiten nicht trennen.</summary>
@@ -57,30 +62,51 @@ public sealed class Zeiten(Datenbank datenbank, TimeProvider uhr) {
         return db.Zeilen(Spalten + "WHERE z.id = $id", Lesen, ("$id", id)).FirstOrDefault();
     }
 
+    /// <summary>Ändert den Eintrag und hängt ihn in derselben Transaktion um. Geht eines nicht, bleibt alles beim Alten.</summary>
+    /// <returns>Was dagegen spricht, oder null.</returns>
+    public string? Aendern(long id, DateOnly tag, int minuten, string? wofuer, TimeOnly? beginn, long kunde, long? betreuer) {
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        if (!Aendern(db, id, tag, minuten, wofuer, beginn)) {
+            return "Der Eintrag ist schon abgerechnet.";
+        }
+        if (!Umhaengen(db, id, kunde, betreuer)) {
+            return "Diesen Kunden oder Betreuer gibt es nicht mehr.";
+        }
+        tx.Commit();
+        return null;
+    }
+
     /// <returns>Falsch, wenn es den Eintrag nicht gibt oder er schon abgerechnet ist.</returns>
     public bool Aendern(long id, DateOnly tag, int minuten, string? wofuer, TimeOnly? beginn = null) {
         using var db = datenbank.Oeffnen();
         using var tx = db.BeginTransaction();
-        var geaendert = db.Ausfuehren("UPDATE zeiten SET tag = $tag, minuten = $minuten, wofuer = $wofuer, beginn = $beginn, stand = $stand WHERE id = $id AND abgerechnet_um IS NULL",
-            ("$beginn", Uhrtext(beginn)), ("$id", id), ("$tag", Tagestext(tag)), ("$minuten", minuten), ("$wofuer", string.IsNullOrWhiteSpace(wofuer) ? null : wofuer.Trim()),
-            ("$stand", NaechsterStand(db))) == 1;
+        var geaendert = Aendern(db, id, tag, minuten, wofuer, beginn);
         tx.Commit();
         return geaendert;
     }
+
+    private static bool Aendern(SqliteConnection db, long id, DateOnly tag, int minuten, string? wofuer, TimeOnly? beginn) =>
+        db.Ausfuehren("UPDATE zeiten SET tag = $tag, minuten = $minuten, wofuer = $wofuer, beginn = $beginn, stand = $stand WHERE id = $id AND abgerechnet_um IS NULL",
+            ("$beginn", Uhrtext(beginn)), ("$id", id), ("$tag", Tagestext(tag)), ("$minuten", minuten), ("$wofuer", string.IsNullOrWhiteSpace(wofuer) ? null : wofuer.Trim()),
+            ("$stand", NaechsterStand(db))) == 1;
 
     /// <summary>Korrigiert, bei wem und von wem gearbeitet wurde. Der Bezug zu einer Meldung des alten Kunden fällt dabei weg.</summary>
     /// <returns>Falsch, wenn es Eintrag, Kunde oder Betreuer nicht gibt oder der Eintrag schon abgerechnet ist.</returns>
     public bool Umhaengen(long id, long kunde, long? betreuer) {
         using var db = datenbank.Oeffnen();
         using var tx = db.BeginTransaction();
-        var geaendert = db.Ausfuehren("""
+        var geaendert = Umhaengen(db, id, kunde, betreuer);
+        tx.Commit();
+        return geaendert;
+    }
+
+    private static bool Umhaengen(SqliteConnection db, long id, long kunde, long? betreuer) =>
+        db.Ausfuehren("""
             UPDATE zeiten SET meldung_id = CASE WHEN kunde_id = $kunde THEN meldung_id END, kunde_id = $kunde, betreuer_id = $wer, stand = $stand
             WHERE id = $id AND abgerechnet_um IS NULL AND EXISTS (SELECT 1 FROM kunden WHERE id = $kunde)
               AND ($wer IS NULL OR EXISTS (SELECT 1 FROM betreuer WHERE id = $wer))
             """, ("$id", id), ("$kunde", kunde), ("$wer", betreuer), ("$stand", NaechsterStand(db))) == 1;
-        tx.Commit();
-        return geaendert;
-    }
 
     /// <summary>Nimmt die noch nicht abgerechneten Zeiten zu Meldungen mit, die zu einem anderen Kunden gewandert sind.</summary>
     /// <param name="meldungen">Bedingung auf die Spalte meldung_id.</param>
@@ -88,6 +114,21 @@ public sealed class Zeiten(Datenbank datenbank, TimeProvider uhr) {
         foreach (var id in db.Zeilen($"SELECT id FROM zeiten WHERE abgerechnet_um IS NULL AND kunde_id <> $ziel AND meldung_id {meldungen}", z => z.GetInt64(0), [("$ziel", kunde), .. werte])) {
             db.Ausfuehren("UPDATE zeiten SET kunde_id = $kunde, stand = $stand WHERE id = $id", ("$id", id), ("$kunde", kunde), ("$stand", NaechsterStand(db)));
         }
+    }
+
+    /// <summary>
+    /// Gibt Zeiten einen neuen Stand, an denen sich selbst nichts geändert hat, wohl aber etwas, das mit ihnen ausgeliefert
+    /// wird: Name, Projekt oder Verknüpfung des Kunden, Name oder Adresse des Betreuers, die Meldung. Ohne das erführe ein
+    /// angebundenes Programm davon nie, denn es fragt nur nach neueren Ständen.
+    /// </summary>
+    /// <param name="bedingung">Bedingung auf zeiten.</param>
+    internal static void Anstossen(SqliteConnection db, string bedingung, params (string Name, object? Wert)[] werte) {
+        db.Ausfuehren($"""
+            UPDATE zeiten SET stand = (SELECT zeiten FROM zaehler) + nr.n
+            FROM (SELECT id, ROW_NUMBER() OVER (ORDER BY stand) AS n FROM zeiten WHERE {bedingung}) nr
+            WHERE zeiten.id = nr.id
+            """, werte);
+        db.Ausfuehren("UPDATE zaehler SET zeiten = MAX(zeiten, COALESCE((SELECT MAX(stand) FROM zeiten), 0))");
     }
 
     /// <returns>Falsch, wenn es den Eintrag nicht gibt oder er schon abgerechnet ist.</returns>
@@ -196,11 +237,13 @@ public sealed class Zeiten(Datenbank datenbank, TimeProvider uhr) {
 
     /// <summary>Für Excel: mit BOM und Strichpunkt, sonst stimmen im deutschen Excel weder Umlaute noch Spalten.</summary>
     public static byte[] AlsCsv(IEnumerable<Zeiteintrag> zeiten) {
-        var text = new StringBuilder("Datum;Kunde;Minuten;Stunden;Wofür;Betreuer\r\n");
+        // Neue Spalten nur hinten: Wer die Datei schon weiterverarbeitet, findet die bisherigen an ihrem Platz.
+        var text = new StringBuilder("Datum;Kunde;Minuten;Stunden;Wofür;Betreuer;Beginn;Abgerechnet am;Zu einer Meldung\r\n");
         foreach (var z in zeiten) {
             text.Append(z.Tag.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)).Append(';').Append(Feld(z.Kunde)).Append(';')
                 .Append(z.Minuten).Append(';').Append((z.Minuten / 60m).ToString("0.00", CultureInfo.InvariantCulture).Replace('.', ',')).Append(';')
-                .Append(Feld(z.Wofuer ?? "")).Append(';').Append(Feld(z.Betreuer ?? "")).Append("\r\n");
+                .Append(Feld(z.Wofuer ?? "")).Append(';').Append(Feld(z.Betreuer ?? "")).Append(';').Append(Uhrtext(z.Beginn)).Append(';')
+                .Append(z.AbgerechnetUm?.ToLocalTime().ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)).Append(';').Append(z.MeldungId is null ? "nein" : "ja").Append("\r\n");
         }
         return [.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes(text.ToString())];
     }

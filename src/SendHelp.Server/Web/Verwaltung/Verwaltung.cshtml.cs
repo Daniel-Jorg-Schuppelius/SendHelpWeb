@@ -104,6 +104,11 @@ public sealed class VerwaltungModel(
                 return File(inhalt, "application/octet-stream", $"sendhelp-{betrieb.Jetzt:yyyyMMdd-HHmmss}.db");
             } catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
                 Fehler = $"Die Sicherung ist gescheitert: {e.Message}";
+                try {
+                    System.IO.File.Delete(datei); // Sonst bliebe eine vollständige Kopie liegen, die keine Löschfrist kennt.
+                } catch (Exception weg) when (weg is IOException or UnauthorizedAccessException) {
+                    // Räumt der nächste Start des Dienstes weg.
+                }
             }
         }
         OnGet(null);

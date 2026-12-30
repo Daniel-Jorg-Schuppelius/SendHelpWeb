@@ -10,7 +10,8 @@ namespace SendHelp.Server.Alarm;
 /// </summary>
 public sealed class Alarmierung(
     Alarmspeicher speicher, Meldungen meldungen, Servicezeiten zeiten, ITelefon telefon, IMailversand mail,
-    Anrufeinstellungen einstellungen, Ansicht ansicht, IConfiguration konfiguration, TimeProvider uhr, ILogger<Alarmierung> log) : BackgroundService {
+    Anrufeinstellungen einstellungen, Ansicht ansicht, IConfiguration konfiguration, TimeProvider uhr, ILogger<Alarmierung> log,
+    Datenbank datenbank, Lebenszeichen puls) : BackgroundService {
 
     public const int AnrufeHoechstens = 3;
     public static readonly TimeSpan ErsterAnruf = TimeSpan.FromSeconds(60);
@@ -24,6 +25,7 @@ public sealed class Alarmierung(
 
     private readonly DateTime _start = uhr.GetUtcNow().UtcDateTime;
     private DateTime _mailWiederAb = DateTime.MinValue;
+    private DateOnly _sicherungGemeldet;
 
     private DateTime Jetzt => uhr.GetUtcNow().UtcDateTime;
 
@@ -49,8 +51,13 @@ public sealed class Alarmierung(
     }
 
     internal async Task Pruefen(CancellationToken abbruch = default) {
-        var stoerung = await Anrufen(abbruch) ?? await Testanruf(abbruch);
-        await Mailen(stoerung, abbruch);
+        puls.Alarmrunde();
+        await SicherungPruefen(abbruch);
+        var stoerung = await Anrufen(abbruch);
+        // Nur ein gestörter Anruf zieht die E-Mail für laufende Meldungen vor. Ein Testanruf, den bloß niemand bestätigt
+        // hat, sagt nichts darüber, ob die Anrufe zu diesen Meldungen noch durchkommen.
+        var (test, gestoert) = stoerung is null ? await Testanruf(abbruch) : (null, false);
+        await Mailen(stoerung ?? test, stoerung is not null || gestoert, abbruch);
         if (speicher.TestAbholen("mail", Jetzt) && mail.Eingerichtet) {
             try {
                 await mail.Senden("SendHelp: Testmail", "Die E-Mail von SendHelp kommt an.", abbruch);
@@ -58,6 +65,29 @@ public sealed class Alarmierung(
             } catch (Exception e) when (!abbruch.IsCancellationRequested) {
                 speicher.ErgebnisMerken("mail", false, e.Message, Jetzt);
             }
+        }
+    }
+
+    /// <summary>
+    /// Einmal am Tag eine E-Mail, wenn die letzte geprüfte Sicherung zu alt ist. Sonst stünde das nur in der Verwaltung,
+    /// und dort sieht es erst, wer nachschaut. Ohne je eine Sicherung gibt es nichts zu melden: Dann ist keine eingerichtet.
+    /// </summary>
+    private async Task SicherungPruefen(CancellationToken abbruch) {
+        var heute = DateOnly.FromDateTime(zeiten.Ortszeit(Jetzt));
+        if (!mail.Eingerichtet || _sicherungGemeldet == heute || Jetzt < _mailWiederAb) {
+            return;
+        }
+        var marke = new FileInfo(datenbank.Sicherungsmarke);
+        if (!marke.Exists || Jetzt - marke.LastWriteTimeUtc <= Betrieb.SicherungHoechstens) {
+            return;
+        }
+        _sicherungGemeldet = heute;
+        try {
+            await mail.Senden("SendHelp: Sicherung überfällig",
+                $"Die letzte geprüfte Sicherung ist von {ansicht.Zeit(marke.LastWriteTimeUtc)}. Seitdem hat keine mehr geklappt.\n", abbruch);
+        } catch (Exception e) when (!abbruch.IsCancellationRequested) {
+            log.LogError(e, "Die E-Mail zur überfälligen Sicherung ging nicht hinaus");
+            speicher.ErgebnisMerken("mail", false, e.Message, Jetzt);
         }
     }
 
@@ -123,12 +153,13 @@ public sealed class Alarmierung(
         }
     }
 
-    private async Task Mailen(string? stoerung, CancellationToken abbruch) {
+    /// <param name="vorziehen">Die Anrufe kommen nicht durch: Dringendes geht sofort per E-Mail hinaus.</param>
+    private async Task Mailen(string? stoerung, bool vorziehen, CancellationToken abbruch) {
         if (!mail.Eingerichtet || Jetzt < _mailWiederAb) {
             return;
         }
         var getrennt = EmpfaengerGetrennt();
-        var faellig = speicher.Offene().Where(m => !m.Gemailt && MailFaellig(m, getrennt, stoerung is not null)).ToList();
+        var faellig = speicher.Offene().Where(m => !m.Gemailt && MailFaellig(m, getrennt, vorziehen)).ToList();
         if (faellig.Count == 0 && stoerung is null) {
             return;
         }
@@ -159,24 +190,24 @@ public sealed class Alarmierung(
     }
 
     /// <returns>Was schiefging. Auch ein Testanruf ohne Taste zählt, denn genau das soll er aufdecken.</returns>
-    private async Task<string?> Testanruf(CancellationToken abbruch) {
+    private async Task<(string? Text, bool Gestoert)> Testanruf(CancellationToken abbruch) {
         var ort = zeiten.Ortszeit(Jetzt);
         var spaet = TimeOnly.FromDateTime(ort) - einstellungen.Testzeit;
         var gewuenscht = speicher.TestAbholen("anruf", Jetzt);
         if (!telefon.Eingerichtet || !gewuenscht && (einstellungen.Testtag != ort.DayOfWeek || spaet >= TimeSpan.FromHours(1) ||
             !speicher.TestanrufBeginnen(DateOnly.FromDateTime(ort)))) {
-            return null;
+            return (null, false);
         }
         var anruf = await telefon.Anrufen(Ansage.Test, abbruch);
         log.LogInformation("Testanruf: {Ausgang} {Einzelheit}", anruf.Ausgang, anruf.Einzelheit);
         AnrufErgebnis(anruf, ohneAntwort: false);
         if (gewuenscht) {
-            return null; // Wer ihn selbst auslöst, liest das Ergebnis in der Verwaltung.
+            return (null, false); // Wer ihn selbst auslöst, liest das Ergebnis in der Verwaltung.
         }
         return anruf.Ausgang switch {
-            Anrufausgang.Stoerung => anruf.Einzelheit ?? "unbekannter Fehler",
-            Anrufausgang.OhneAntwort => $"Der wöchentliche Testanruf blieb ohne Tastendruck ({anruf.Einzelheit}).",
-            _ => null,
+            Anrufausgang.Stoerung => (anruf.Einzelheit ?? "unbekannter Fehler", true),
+            Anrufausgang.OhneAntwort => ($"Der wöchentliche Testanruf blieb ohne Tastendruck ({anruf.Einzelheit}).", false),
+            _ => (null, false),
         };
     }
 

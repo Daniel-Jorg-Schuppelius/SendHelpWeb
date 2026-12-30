@@ -57,7 +57,7 @@ public sealed class AlarmTests : IDisposable {
         var d = _dienst.Services;
         return new Alarmierung(d.GetRequiredService<Alarmspeicher>(), d.GetRequiredService<Meldungen>(), d.GetRequiredService<Servicezeiten>(),
             _telefon, _post, _einstellungen, d.GetRequiredService<Ansicht>(), d.GetRequiredService<IConfiguration>(), _dienst.Uhr,
-            NullLogger<Alarmierung>.Instance) { Pruefabstand = TimeSpan.FromMilliseconds(20) };
+            NullLogger<Alarmierung>.Instance, d.GetRequiredService<Datenbank>(), d.GetRequiredService<Lebenszeichen>()) { Pruefabstand = TimeSpan.FromMilliseconds(20) };
     }
 
     private async Task Nach(TimeSpan dauer, bool verbunden = true) {

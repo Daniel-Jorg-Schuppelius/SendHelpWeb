@@ -60,7 +60,7 @@ public sealed class ZugriffsprotokollTests : Webtest {
         var ende = Zeilen().Select(z => z.Split(' ', 3)[2]).ToArray();
         // Falsches Kennwort und Erfolg lassen sich am Ergebnis unterscheiden.
         Assert.Equal(["GET /anmelden 200", "POST /anmelden 200", "GET /anmelden 200", "POST /anmelden 302"], ende[..4]);
-        Assert.Contains("GET /gibt/es/nicht 404", ende);
+        Assert.Contains("GET /gibt/es/nicht 404 Daniel", ende); // Angemeldet steht dabei, wer es war.
         Assert.Contains("GET /api/v1/info 401", ende);
         Assert.Contains(ende, z => z.StartsWith("GET /zeiten.csv ", StringComparison.Ordinal));
         Assert.DoesNotContain(Zeilen(), z => z.Contains("geheim", StringComparison.Ordinal) || z.Contains("falsch", StringComparison.Ordinal));
@@ -70,7 +70,7 @@ public sealed class ZugriffsprotokollTests : Webtest {
     public async Task OffeneLiveVerbindungStehtSofortDrin() {
         await Angemeldet();
         using var antwort = await _browser.GetAsync("/live", HttpCompletionOption.ResponseHeadersRead);
-        Assert.Contains(Zeilen(), z => z.EndsWith("GET /live 200", StringComparison.Ordinal));
+        Assert.Contains(Zeilen(), z => z.EndsWith("GET /live 200 Daniel", StringComparison.Ordinal));
     }
 
     [Fact]

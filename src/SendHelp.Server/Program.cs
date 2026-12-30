@@ -36,7 +36,11 @@ builder.Services.AddSingleton(dienste => {
 builder.Services.AddSingleton<Servicespeicher>();
 builder.Services.AddSingleton(TimeProvider.System);
 var datenbankpfad = Path.Combine(builder.Environment.ContentRootPath, builder.Configuration["Datenbank"] ?? "daten/sendhelp.db");
+if (args is ["wiederherstellen", ..]) {
+    return Wiederherstellung.Ausfuehren(args, datenbankpfad, Console.Out); // Vor dem Öffnen: Die jetzige Datenbank kann beschädigt sein.
+}
 builder.Services.AddSingleton(new Datenbank(datenbankpfad));
+builder.Services.AddSingleton<Lebenszeichen>();
 builder.Services.AddSingleton<Anmeldung>();
 builder.Services.AddSingleton<Kundencodes>();
 builder.Services.AddSingleton<Geraete>();
@@ -45,6 +49,7 @@ builder.Services.AddSingleton<Empfaengerzugaenge>();
 builder.Services.AddSingleton<Anbindungen>();
 builder.Services.AddSingleton<Zugangsloeschung>();
 builder.Services.AddSingleton<Meldungen>();
+builder.Services.AddSingleton<Bildbremse>();
 builder.Services.AddSingleton<Kunden>();
 builder.Services.AddSingleton<Zeiten>();
 builder.Services.AddSingleton<Uebergabe>();
@@ -77,11 +82,10 @@ builder.Services.AddSingleton(dienste => new Zugriffsprotokoll(Path.Combine(Path
 builder.Services.AddHostedService<Loeschung>();
 
 builder.Services.AddRateLimiter(o => {
+    // Die Grenze gehört zum Namen: Ein auf der Webseite geänderter Wert gilt so sofort und nicht erst, wenn die alte Zählung verfällt.
     o.AddPolicy(Endpunkte.RegistrierungsGrenze, http => RateLimitPartition.GetFixedWindowLimiter(
-        http.Connection.RemoteIpAddress?.ToString() ?? "",
-        _ => new FixedWindowRateLimiterOptions {
-            PermitLimit = grenzwerte.RegistrierungenJeMinute, Window = TimeSpan.FromMinutes(1),
-        }));
+        (http.Connection.RemoteIpAddress?.ToString() ?? "", grenzwerte.RegistrierungenJeMinute),
+        schluessel => new FixedWindowRateLimiterOptions { PermitLimit = schluessel.Item2, Window = TimeSpan.FromMinutes(1) }));
     o.OnRejected = async (kontext, abbruch) => {
         kontext.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
         kontext.HttpContext.Response.Headers.RetryAfter = "60";
@@ -134,6 +138,14 @@ var weitergeleitet = new ForwardedHeadersOptions {
 };
 foreach (var proxy in proxys) {
     weitergeleitet.KnownProxies.Add(System.Net.IPAddress.Parse(proxy));
+}
+// Kopien für den Abruf der Sicherung, die ein Absturz mitten im Herunterladen hinterlassen hat. Sie enthalten alles.
+foreach (var rest in Directory.EnumerateFiles(Path.GetDirectoryName(datenbankpfad)!, "abruf-*.db*")) {
+    try {
+        File.Delete(rest);
+    } catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+        app.Logger.LogWarning(e, "Die liegen gebliebene Sicherungskopie {Datei} ließ sich nicht löschen", rest);
+    }
 }
 app.UseForwardedHeaders(weitergeleitet);
 app.Use(app.Services.GetRequiredService<Zugriffsprotokoll>().Mitschreiben);

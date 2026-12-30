@@ -28,7 +28,8 @@ dotnet run --project src/SendHelp.Server
 ```
 
 Der Dienst lauscht auf `http://127.0.0.1:8095` und ist nur vom eigenen Rechner erreichbar. `/health`
-antwortet ohne Anmeldung.
+antwortet ohne Anmeldung: `{"status":"ok"}`, solange die Datenbank antwortet und die Alarmierung ihre Runden dreht, sonst 503 mit
+`{"status":"gestoert"}`. Das ist die Adresse für eine Überwachung von außen.
 
 ## Schnittstelle ändern
 
@@ -48,9 +49,11 @@ npm --prefix stil run bauen
 
 ## Release
 
-Ein Tag wie `v0.16.0` testet und baut auf GitHub und legt einen Entwurf für das Release an, mit
+Ein Tag wie `v0.17.0` testet und baut auf GitHub und legt einen Entwurf für das Release an, mit
 `sendhelp-server-<Version>-linux-x64.tar.gz` und `sendhelp-server-<Version>-win-x64.zip` für IIS. Das Tag bestimmt die Version. Schlägt ein Test fehl, entsteht kein Entwurf.
-Unter Actions lässt sich der Ablauf auch von Hand starten, dann entsteht kein Release. Auf dem eigenen PC baut `./bauen.ps1` das Paket für Linux nach `ausgabe`,
+Unter Actions lässt sich der Ablauf auch von Hand starten, dann entsteht kein Release. Der Ablauf (`.github/workflows/release.yml`) hat zwei
+Teile: Der erste testet und baut und darf im Repository nur lesen, erst der zweite legt den Entwurf an. Fremde Bausteine sind auf einen
+festen Stand (SHA) genagelt. Auf dem eigenen PC baut `./bauen.ps1` das Paket für Linux nach `ausgabe`,
 mit `-Windows` das für IIS.
 
 Die Versionen von SendHelp, SendHelpWeb und GetHelp zählen unabhängig voneinander.
@@ -66,8 +69,9 @@ dotnet run --project src/SendHelp.Server -- betreuer-anlegen "Daniel"
 dotnet run --project src/SendHelp.Server -- arbeitsplaetze
 ```
 
-Weitere Befehle: `code-anlegen "Muster GmbH" 1h|1d|1w`, `arbeitsplatz-sperren`, `empfaenger-sperren`, `betreuer-zuruecksetzen`,
-`anbindung-anlegen "workDiary"`, `sichern <Ordner> [Anzahl]`.
+Weitere Befehle: `code-anlegen "Muster GmbH" 1h|1d|1w|4w`, `arbeitsplatz-sperren`, `empfaenger-sperren`, `betreuer-zuruecksetzen`,
+`anbindung-anlegen "workDiary"`, `kunde-nachts`, `kunde-ansage`, `testanruf`, `testmail`, `sichern <Ordner> [Anzahl]`,
+`wiederherstellen <Datei> [ja]`. Ohne Befehl oder mit einem unbekannten zeigt das Programm die ganze Liste.
 Kundencode, Schlüssel und Kennwort werden nur einmal angezeigt; gespeichert ist nur der Hashwert.
 
 Endgültig löschen, etwa am Vertragsende. Ohne `ja` zeigen beide Befehle nur, was wegfällt:
@@ -85,7 +89,8 @@ eine ältere Sicherung zurückspielt, muss das Löschen wiederholen.
 Sie liegt auf der Startseite des Dienstes. `betreuer-anlegen` zeigt ein Kennwort und ein Geheimnis für eine
 Authenticator-App. Beides ist zum Anmelden nötig. Das Geheimnis liegt lesbar in der Datenbank, weil der Dienst
 die Einmalcodes damit nachrechnet. Eine Sitzung endet nach 12 Stunden, `betreuer-zuruecksetzen` beendet alle
-sofort. Nach zehn Fehlversuchen ist die Adresse für 15 Minuten gesperrt.
+sofort. Nach zehn Fehlversuchen ist die Adresse für 15 Minuten gesperrt. Wer angemeldet fünfmal in 15 Minuten einen falschen
+Einmalcode zur Bestätigung eingibt, wird überall abgemeldet.
 
 Den ersten Betreuer legt der Befehl an, alle weiteren die Seite „Betreuer“ in der Verwaltung. Sie zeigt Kennwort
 und Geheimnis ebenfalls nur einmal.
@@ -95,18 +100,18 @@ und Geheimnis ebenfalls nur einmal.
 | Übersicht | Startseite: was gerade drängt, die nächsten Aufgaben mit passendem Knopf, der heutige Tag, auffällige Computer, Meldungen je Woche und Stand der Dienste |
 | Leitstand | Links alles Offene oder alles von heute, das Dringende zuerst. Daneben die gewählte Meldung mit Chat, Verlauf und Notiz, Computer, Kunde und Bildschirmfoto auf Reitern, rechts das Wichtigste zum Computer, Uhr, frühere Lösungen und nächster Termin |
 | Neue Meldung | Anrufe, Mails und Gespräche selbst notieren, mit oder ohne Computer |
-| Meldung ändern | Über „Ändern“ in der Meldung: Dringlichkeit korrigieren, selbst Notiertes an einen anderen Kunden oder Computer hängen, eine einzelne Meldung löschen |
+| Meldung ändern | Über „Ändern“ in der Meldung: Dringlichkeit korrigieren, den Text von selbst Notiertem ändern und es an einen anderen Kunden oder Computer hängen, eine einzelne Meldung löschen |
 | Meldungen | Im Leitstand unter „Alle“: Suche über Text, Notiz, Hinweis, Nachrichten, Kunde, Computer und Benutzer, Filter nach Kunde, Dringlichkeit und Stand, einzelne Woche per Klick im Graphen |
 | Termine | Woche mit Terminen und zugesagten Rückrufen, einmalig oder wiederkehrend, anlegen, ändern, absagen, Zeit übernehmen, Datei für Outlook |
 | Kunden | Anlegen, Kundenakte mit Reitern für Meldungen, Computer, Zeiten, Termine, Kontakte und Einstellungen |
-| Einstellungen eines Kunden | Kundencodes für eine Stunde, einen Tag oder eine Woche, PCs und ihre Benutzer sperren, löschen oder zu einem anderen Kunden hängen, Name im Anruf, Anruf nachts, Projekt und Verknüpfung mit dem angebundenen Programm, Kunden löschen |
+| Einstellungen eines Kunden | Kundencodes für eine Stunde, einen Tag, eine Woche oder vier Wochen, PCs und ihre Benutzer sperren, löschen oder zu einem anderen Kunden hängen, Name im Anruf, Anruf nachts, Projekt und Verknüpfung mit dem angebundenen Programm, Kunden löschen |
 | Computer | Alle PCs aller Kunden: volle Laufwerke, ausstehende Neustarts und solche, die sich 14 Tage nicht gemeldet haben |
 | Zeiten | Je Monat und Kunde oder alles noch nicht Abgerechnete, ändern samt Kunde und Betreuer, als abgerechnet markieren, auch als CSV für Excel oder als Datei für workDiary |
 | Auswertung | Meldungen je Woche und Kunde, Zeit je Monat, Vergleich mit dem Vormonat |
 | Suchen (Strg+K) | Kunden, Ansprechpartner, Telefonnummern in jeder Schreibweise, Computer und Meldungen |
 | Textbausteine | Antworten an Kunden und Lösungen für die Notiz, in der Meldung mit einem Klick einzufügen; zu erreichen über Verwaltung und Meldung |
 | Servicezeiten | Tage, Uhrzeiten, Feiertage nach Bundesland, Urlaub, Hinweis für Kunden; zu erreichen über Verwaltung |
-| Zugriffe | Adressen, die den Dienst aufgerufen haben, mit Zugang, falschen Anmeldungen und einzelnen Anfragen; zu erreichen über Verwaltung |
+| Zugriffe | Adressen, die den Dienst aufgerufen haben, mit Zugang, falschen Anmeldungen und einzelnen Anfragen samt angemeldetem Betreuer; zu erreichen über Verwaltung |
 | Betreuer | Zugänge anlegen, Name und E-Mail-Adresse ändern, Zugang zurücksetzen, löschen; zu erreichen über Verwaltung |
 | Einstellungen | Anruf, E-Mail, Löschfristen, Grenzwerte und Adresse der Webübersicht; zu erreichen über Verwaltung |
 | Verwaltung | Empfänger und Anbindungen anlegen, umbenennen, sperren, Schlüssel erneuern, Testanruf, Testmail, Stand der Sicherung, Sicherung herunterladen |
@@ -117,6 +122,9 @@ und Geheimnis ebenfalls nur einmal.
 - Der Vormonat zählt im Vergleich nur bis zum selben Tag.
 - Erfasste Zeiten bleiben drei Jahre (`Loeschfristen:Zeit`), auch wenn die Meldung schon gelöscht ist. Mit dem Kunden verschwinden sie.
 - Abgerechnete Zeiten lassen sich nicht ändern oder entfernen, bis „abgerechnet“ zurückgenommen ist.
+- Hat ein Kunde noch nicht abgerechnete Zeiten, verlangt das Löschen auf der Webseite ein eigenes Häkchen.
+- Eine erledigte Meldung lässt sich mit „Wieder öffnen“ zurückholen, ein abgehakter Termin mit „Doch nicht erledigt“. Das
+  Bildschirmfoto ist dann schon gelöscht.
 - „Erledigt“ bleibt in der Meldung immer sichtbar und klappt Notiz, Hinweis an den Kunden und Minuten auf. „Nur speichern“ legt die
   Notiz ab, ohne abzuschließen, sie steht dann im Verlauf. Blau ist nur der nächste sinnvolle Schritt.
 - „Nachricht an den Kunden“ in der Meldung schickt ihm eine Rückfrage, er antwortet im Fenster seiner Meldung. Das braucht den Client
@@ -228,7 +236,7 @@ Kunden mit „Anruf nachts“ an.
 
 Anruf, E-Mail, Löschfristen, Grenzwerte und Adresse lassen sich auch auf der Webseite unter Verwaltung, „Einstellungen“ ändern. Was dort
 einmal gespeichert ist, steht in der Datenbank, gilt sofort und geht der Datei und `einstellungen.env` vor, auch das Kennwort für SIP und
-Mailserver. Nur in der Datei stehen der Pfad der Datenbank, `Urls`, `VertrauteProxys`, die Zeitzone und das Programm für die Ansage
+Mailserver. Ein geänderter Grenzwert gilt ab der nächsten Anfrage. Nur in der Datei stehen der Pfad der Datenbank, `Urls`, `VertrauteProxys`, die Zeitzone und das Programm für die Ansage
 (`Anruf__Piper`, `Anruf__Stimme`): Sonst könnte jeder mit Zugang zur Webseite ein beliebiges Programm starten lassen. Die Seite zeigt diese Werte zum Nachlesen.
 Das Sicherungsskript liest `Mail__An` weiter aus `einstellungen.env`.
 
@@ -246,6 +254,8 @@ Abstand von fünf Minuten, und schreibt dann eine E-Mail. Ist kein Empfänger ve
 `Anruf__Nummer` nimmt mehrere Nummern, mit Komma getrennt. Dann klingelt beim ersten Versuch die erste, beim zweiten die zweite und so
 fort; der Testanruf geht an die erste. `Mail__An` nimmt ebenso mehrere Adressen. Einen Plan, wer wann Bereitschaft hat, gibt es nicht.
 Für einen Mailserver mit Anmeldung gibt es `Mail__Benutzer`, `Mail__Kennwort` und `Mail__Verschluesselt=true` (STARTTLS, meist Port 587).
+Mit Anmeldung verschickt der Dienst nur verschlüsselt, außer an einen Mailserver auf demselben Rechner: Sonst ginge das Kennwort lesbar
+durchs Netz.
 
 Ohne Taste gilt der Anruf als unbeantwortet, auch wenn die Mailbox abnimmt. „Stört“ ergibt nach 75 Minuten eine
 E-Mail. Ohne verbundenen Empfänger schreiben „Stört“ und „Frage“ sofort. Außerhalb der Servicezeiten schreibt auch
@@ -268,6 +278,9 @@ verwalten kunde-ansage "Steuerbüro X" 4711  # Nummer statt Name in Ansage und E
 Jeden Montag um 9:30 Uhr kommt ein Testanruf. Bleibt er ohne Taste, folgt eine E-Mail. `Anruf__Testtag=` schaltet
 ihn ab.
 
+Ist die letzte Sicherung älter als 34 Stunden, schreibt der Dienst einmal am Tag eine E-Mail. Wo noch nie gesichert wurde, bleibt
+sie aus; die Verwaltung zeigt den Stand.
+
 ## Unter Windows mit IIS
 
 Der Dienst läuft auch unter Windows, mit zwei Einschränkungen: Er ruft dort nicht an, weil baresip und die Sprachausgabe Programme für
@@ -275,6 +288,7 @@ Linux sind (die E-Mail alarmiert), und der verschlüsselte Bereich samt Sicherun
 
 1. IIS mit der Funktion „Anwendungsinitialisierung“ und das ASP.NET Core Hosting Bundle für .NET 10 installieren.
 2. `sendhelp-server-<Version>-win-x64.zip` aus dem [Release](https://github.com/Daniel-Jorg-Schuppelius/SendHelpWeb/releases) auspacken, etwa nach `C:\SendHelp`.
+   Nicht in ein Benutzerprofil oder nach `C:\inetpub\wwwroot`.
 3. Als Administrator: `C:\SendHelp\betrieb\iis-einrichten.ps1 -Programm C:\SendHelp\programm -Rechnername hilfe.example.org -Fingerabdruck <Zertifikat>`
 4. Den ersten Betreuer anlegen: `C:\SendHelp\programm\sendhelp-server.exe betreuer-anlegen "Daniel"`
 
@@ -286,9 +300,24 @@ Das Skript legt Pool und Website an und sorgt für drei Dinge, an denen es sonst
   `appsettings.Production.json` im Programmordner. Die Datei gehört nicht zum Paket und bleibt bei einem Update liegen.
 - **WebDAV ist für die Website abgeschaltet** (`web.config`), weil es sonst `PUT` und `DELETE` der Anbindung abfängt.
 
+Den Programmordner dürfen danach nur noch der Pool (lesen und ausführen), Administratoren und SYSTEM öffnen; geerbte Rechte, etwa für
+„Benutzer“, entfernt das Skript. Die Verwaltungsbefehle brauchen deshalb eine Eingabeaufforderung als Administrator. Warnungen und
+Fehler des Dienstes stehen in der Ereignisanzeige unter „Anwendung“, die Zugriffe in `C:\ProgramData\SendHelp\protokoll`.
+
 Sichern als geplante Aufgabe: `sendhelp-server.exe sichern D:\Sicherung\SendHelp` schreibt eine geprüfte Kopie der Datenbank, behält die
 neuesten 14 und setzt den Zeitstempel, den die Verwaltung unter „Sicherung“ zeigt. Die Kopie ist nicht verschlüsselt: Der Ordner gehört
-auf ein Laufwerk mit BitLocker. Für ein Update den Pool anhalten, `programm` ersetzen und den Pool wieder starten.
+auf ein Laufwerk mit BitLocker. Für ein Update sichern, den Pool anhalten, `programm` ersetzen und den Pool wieder starten.
+
+Eine Sicherung zurückholen, auch die aus „Sicherung herunterladen“:
+
+```powershell
+sendhelp-server.exe wiederherstellen D:\Sicherung\SendHelp\<Datei>       # prüft nur und zeigt, was sie enthält
+Stop-WebAppPool SendHelp
+sendhelp-server.exe wiederherstellen D:\Sicherung\SendHelp\<Datei> ja
+Start-WebAppPool SendHelp
+```
+
+Die bisherige Datenbank bleibt als `.vorher` daneben liegen. Eine Sicherung aus einer neueren Version des Dienstes nimmt der Befehl nicht an.
 
 ## Auf dem Server
 
@@ -306,11 +335,26 @@ runuser -u sendhelp -- /srv/sendhelp/verwalten betreuer-anlegen "Daniel"
 ```
 
 Eine neue Version erweitert die Datenbank beim ersten Start. Ältere Programme öffnen sie danach nicht mehr, deshalb gehört vor jedes Update
-eine Sicherung.
+eine Sicherung:
+
+```bash
+systemctl start sendhelp-sicherung
+systemctl stop sendhelp
+mv /srv/sendhelp/programm /srv/sendhelp/programm.alt
+mkdir /tmp/sendhelp-neu
+tar -xzf sendhelp-server-<Version>-linux-x64.tar.gz -C /tmp/sendhelp-neu     # enthält programm und betrieb
+mv /tmp/sendhelp-neu/programm /srv/sendhelp/programm
+systemctl start sendhelp
+curl -s http://127.0.0.1:8095/health
+```
+
+Läuft alles, kann `programm.alt` weg.
 
 ### Verschlüsselter Bereich
 
-`daten` und `einstellungen.env` liegen in `tresor.img`, einem mit LUKS verschlüsselten Bereich von zum Beispiel 20 GB. Der Server
+`daten` und `einstellungen.env` liegen in `tresor.img`, einem mit LUKS verschlüsselten Bereich von zum Beispiel 20 GB. Die Datei
+liegt dann in `daten`, dort sichert das Skript sie auch. Dienst und `verwalten` lesen `/srv/sendhelp/einstellungen.env`; das muss
+ein Verweis sein, den man beim Einrichten einmal anlegt: `ln -s daten/einstellungen.env /srv/sendhelp/einstellungen.env`. Der Server
 öffnet ihn beim Start selbst (`sendhelp-tresor.service`). Der Schlüssel hat zwei Hälften:
 eine in `/etc/sendhelp` auf dem Server, die andere auf der Synology. Ist die Synology nicht erreichbar, wartet der
 Dienst auf sie.
@@ -348,23 +392,24 @@ gpg -d sendhelp-<Datum>.tar.gpg | tar -x
 | Diagnose | 30 Tage nach „erledigt“, spätestens 90 Tage nach dem Eingang |
 | Meldung mit Verlauf | 365 Tage nach dem letzten Statuswechsel, auch wenn sie noch offen ist |
 | Zugriffsprotokoll mit IP-Adressen | spätestens nach 30 Tagen, nie in den Sicherungen |
-| Arbeitsplatz (Rechner- und Benutzername) | 365 Tage nach der letzten Verbindung, sobald es keine Meldung mehr von ihm gibt |
+| Arbeitsplatz (Rechner- und Benutzername) | 365 Tage nach der letzten Verbindung, sobald es keine Meldung mehr von ihm gibt. Ein von Hand gesperrter bleibt, damit die Sperre hält |
 
 Der Dienst löscht stündlich und überschreibt das Gelöschte in der Datei. Die Fristen stehen unter `Loeschfristen` in
 den Einstellungen und lassen sich auf der Webseite ändern. Eine kürzere Frist wirkt beim nächsten Lauf auf alles, was älter ist. Ein so gelöschter Arbeitsplatz meldet sich nicht selbst neu an: deinstallieren und mit neuem
-Kundencode installieren. Kunden verschwinden nur mit `kunde-loeschen`. In den
+Kundencode installieren. Kunden verschwinden nur von Hand, mit `kunde-loeschen` oder in ihren Einstellungen auf der Webseite. In den
 Sicherungen bleibt Gelöschtes noch bis zu 14 Tage länger.
 
 ### Zugriffsprotokoll
 
 Der Dienst schreibt jede Anfrage mit Zeit, IP-Adresse des Besuchers, Methode, Pfad und Ergebnis nach
-`daten/protokoll/zugriff-<Tag>.log`. Angaben nach dem Fragezeichen fehlen absichtlich. Hinter einem Proxy steht dort nur dann
+`daten/protokoll/zugriff-<Tag>.log`. War ein Betreuer angemeldet, steht sein Name dahinter. Angaben nach dem Fragezeichen fehlen absichtlich. Hinter einem Proxy steht dort nur dann
 die echte Adresse, wenn er in `VertrauteProxys` eingetragen ist. Die Frist steht unter `Loeschfristen:Zugriff`. Ab 100 MB am
 Tag schreibt der Dienst nicht weiter und warnt im Journal. Ansehen lässt es sich auf der Webseite unter Verwaltung, „Zugriffe“.
 Sie zeigt nur an und löscht nichts.
 
 ```bash
 grep -h ' 203.0.113.7 ' daten/protokoll/*.log                # Was hat diese Adresse gemacht?
+grep -hE ' (POST|PUT|DELETE) .* Daniel$' daten/protokoll/*.log  # Was hat dieser Betreuer geändert?
 grep -hiE ' POST /anmelden (200|429)$' daten/protokoll/*.log   # Fehlgeschlagene Anmeldungen, bei Erfolg steht dort 302
 ```
 

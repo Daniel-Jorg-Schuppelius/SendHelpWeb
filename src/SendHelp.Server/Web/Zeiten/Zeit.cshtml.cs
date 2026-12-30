@@ -32,11 +32,10 @@ public sealed class ZeitModel(Zeiten zeiten, Kunden kunden, Anmeldung anmeldung,
             return nichts;
         }
         Fehler = ansicht.ZeitPruefen(tag, minuten, wofuer, Eintrag.Tag, beginn);
-        if (Fehler is null && !zeiten.Aendern(id, Zeiten.TagLesen(tag)!.Value, minuten!.Value, wofuer, Zeiten.UhrLesen(beginn))) {
+        if (Fehler is null && kunde is { } neu && (neu != Eintrag.KundeId || wer != Eintrag.BetreuerId)) {
+            Fehler = zeiten.Aendern(id, Zeiten.TagLesen(tag)!.Value, minuten!.Value, wofuer, Zeiten.UhrLesen(beginn), neu, wer);
+        } else if (Fehler is null && !zeiten.Aendern(id, Zeiten.TagLesen(tag)!.Value, minuten!.Value, wofuer, Zeiten.UhrLesen(beginn))) {
             Fehler = "Der Eintrag ist schon abgerechnet.";
-        }
-        if (Fehler is null && kunde is { } neu && (neu != Eintrag.KundeId || wer != Eintrag.BetreuerId) && !zeiten.Umhaengen(id, neu, wer)) {
-            Fehler = "Diesen Kunden oder Betreuer gibt es nicht mehr.";
         }
         if (Fehler is null) {
             return LocalRedirect(Zurueck);

@@ -10,7 +10,7 @@ public sealed class Betrieb(
     Empfaengerzugaenge empfaenger, Alarmspeicher speicher, ITelefon telefon, IMailversand mail, Datenbank datenbank, TimeProvider uhr) {
 
     /// <summary>Gesichert wird jede Nacht. Ein Ausfall soll am nächsten Vormittag auffallen.</summary>
-    private static readonly TimeSpan SicherungHoechstens = TimeSpan.FromHours(34);
+    internal static readonly TimeSpan SicherungHoechstens = TimeSpan.FromHours(34);
 
     public DateTime Jetzt => uhr.GetUtcNow().UtcDateTime;
 

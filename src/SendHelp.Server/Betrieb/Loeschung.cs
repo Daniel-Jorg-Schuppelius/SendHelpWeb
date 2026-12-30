@@ -85,8 +85,9 @@ public sealed class Loeschung(Datenbank datenbank, Loeschfristen fristen, Zugrif
                 UPDATE meldungen SET diagnose = NULL, kurz = NULL WHERE diagnose IS NOT NULL AND ({erledigtVor} $diagnose OR eingegangen_um <= $hoechstens)
                 """, Vor("$diagnose", fristen.Diagnose), Vor("$hoechstens", fristen.DiagnoseHoechstens));
             var meldungen = MeldungenEntfernen(db, jetzt, "status_um <= $meldung", Vor("$meldung", fristen.Meldung));
+            // Gesperrte bleiben: Mit der Zeile verschwände die Sperre, und derselbe Benutzer könnte sich neu anmelden.
             var plaetze = db.Ausfuehren("""
-                DELETE FROM arbeitsplaetze WHERE zuletzt_um <= $platz
+                DELETE FROM arbeitsplaetze WHERE zuletzt_um <= $platz AND (gesperrt = 0 OR intern = 1)
                     AND NOT EXISTS (SELECT 1 FROM meldungen m WHERE m.arbeitsplatz_id = arbeitsplaetze.id)
                 """, Vor("$platz", fristen.Arbeitsplatz));
             // Erst wenn kein Benutzer mehr daran hängt. Auch ein PC ohne Benutzer meldet sich täglich.
@@ -125,6 +126,8 @@ public sealed class Loeschung(Datenbank datenbank, Loeschfristen fristen, Zugrif
             SELECT (SELECT stand FROM zaehler) + ROW_NUMBER() OVER (ORDER BY stand), id, $um FROM meldungen WHERE {bedingung}
             """, [("$um", jetzt.Millisekunden()), .. werte]);
         db.Ausfuehren("UPDATE zaehler SET stand = MAX(stand, COALESCE((SELECT MAX(stand) FROM entfernt), 0))");
+        // Ihre Zeiten verlieren den Bezug zur Meldung. Das soll auch ein angebundenes Programm erfahren.
+        Zeiten.Anstossen(db, $"meldung_id IN (SELECT id FROM meldungen WHERE {bedingung})", werte);
         return db.Ausfuehren($"DELETE FROM meldungen WHERE {bedingung}", werte);
     }
 }

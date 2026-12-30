@@ -127,6 +127,33 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
     }
 
     /// <summary>
+    /// Der Betreuer nimmt eine erledigte Meldung wieder auf, etwa nach einem Fehlklick. Sie steht danach als gesehen da,
+    /// ohne neuen Alarm, denn er weiß ja davon. Das Bildschirmfoto ist mit dem Erledigen gelöscht worden und bleibt weg.
+    /// </summary>
+    /// <returns>Falsch, wenn es die Meldung nicht gibt oder sie gar nicht erledigt ist.</returns>
+    public bool WiederAufnehmen(Guid id, long? betreuer) {
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        if (db.Wert<long>("SELECT COUNT(*) FROM meldungen WHERE id = $id AND status = 'Erledigt'", ("$id", id.ToString())) == 0) {
+            return false;
+        }
+        StatusSchreiben(db, id.ToString(), MeldungsStatus.Gesehen, Weg.Pc, null, null, betreuer);
+        tx.Commit();
+        return true;
+    }
+
+    /// <summary>Korrigiert den Text einer selbst notierten Meldung. Was ein Kunde geschrieben hat, bleibt, wie er es geschrieben hat.</summary>
+    /// <returns>Falsch, wenn es die Meldung nicht gibt oder sie vom Kunden kam.</returns>
+    public bool TextSetzen(Guid id, string text) {
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        var geaendert = db.Ausfuehren("UPDATE meldungen SET text = $text, stand = $stand WHERE id = $id AND herkunft IS NOT NULL",
+            ("$id", id.ToString()), ("$text", text.Trim()), ("$stand", NaechsterStand(db))) == 1;
+        tx.Commit();
+        return geaendert;
+    }
+
+    /// <summary>
     /// Hängt eine selbst notierte Meldung an einen anderen Kunden oder Computer, samt ihren Terminen und den noch nicht
     /// abgerechneten Zeiten. Was ein Kunde mit GetHelp geschickt hat, bleibt an seinem Computer: Sein Programm fragt
     /// unter dessen Schlüssel nach dem Stand.
@@ -140,7 +167,7 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
             return false;
         }
         db.Ausfuehren("UPDATE meldungen SET arbeitsplatz_id = $platz, stand = $stand WHERE id = $id", ("$id", id.ToString()), ("$platz", ziel), ("$stand", NaechsterStand(db)));
-        db.Ausfuehren("UPDATE termine SET kunde_id = $kunde WHERE meldung_id = $id AND kunde_id <> $kunde", ("$id", id.ToString()), ("$kunde", kunde));
+        Termine.ZuKunde(db, kunde, "= $id", ("$id", id.ToString()));
         Zeiten.ZuKunde(db, kunde, "= $id", ("$id", id.ToString()));
         tx.Commit();
         return true;

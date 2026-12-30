@@ -174,7 +174,7 @@ Alles über HTTPS mit JSON, Zeiten in UTC. Der Pfad enthält die Version (`/api/
 | `POST /registrierung` | Zugang des PCs oder Kundencode einreichen, Schlüssel für diesen Arbeitsplatz erhalten |
 | `GET /info` | Servicezeiten, Hinweis des Betreuers |
 | `POST /meldungen` | Meldung senden |
-| `PUT /meldungen/{id}/screenshot` | Bild nachreichen, PNG oder JPEG, höchstens 10 MB |
+| `PUT /meldungen/{id}/screenshot` | Bild nachreichen, PNG oder JPEG, höchstens 10 MB, je Arbeitsplatz 20 in zehn Minuten und drei zugleich im ganzen Dienst, sonst `429` |
 | `GET /meldungen/{id}?bekannt={nr}` | Status und Rückfragen abfragen, dabei die letzte schon gespeicherte Nachricht bestätigen |
 | `POST /meldungen/{id}/nachrichten` | Auf eine Rückfrage antworten: `id` und `text` |
 | `POST /meldungen/{id}/wieder-oeffnen` | „Problem besteht noch“ |
@@ -242,7 +242,7 @@ wird bei der Installation hinterlegt und kommt nie vom Server, damit niemand sie
 
 ### Anmeldung der Arbeitsplätze
 
-1. Der Betreuer erzeugt für den Kunden einen Kundencode, der eine Stunde, einen Tag oder eine Woche gilt. Je Kunde können
+1. Der Betreuer erzeugt für den Kunden einen Kundencode, der eine Stunde, einen Tag, eine Woche oder vier Wochen gilt. Je Kunde können
    mehrere nebeneinander gelten. Der Installer tauscht ihn gegen einen dauerhaften Zugang für diesen PC.
 2. Der Zugang des PCs kann nur Benutzer anmelden, auch lange nach Ablauf des Codes. Beim ersten Start erhält jeder Windows-Benutzer je Gerät einen eigenen Zufallsschlüssel (256 Bit).
    Das funktioniert auch auf Terminalservern.

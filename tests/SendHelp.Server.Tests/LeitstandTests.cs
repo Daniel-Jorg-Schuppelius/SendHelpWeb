@@ -164,7 +164,7 @@ public sealed partial class LeitstandTests : Webtest {
         Assert.Empty(uhren.ZurMeldung(id));
         Assert.Equal(10, uhren.Stand(andere.Id, 2)!.Minuten); // Die Uhr an der anderen Meldung bleibt.
         Assert.Equal("Daniel", Dienst<Meldungen>().Einzelheiten(id)!.Verlauf[^1].Betreuer);
-        Assert.EndsWith(";\"Anna\"\r\n", System.Text.Encoding.UTF8.GetString(await _browser.GetByteArrayAsync("/zeiten.csv?offen=true")), StringComparison.Ordinal);
+        Assert.EndsWith(";\"Anna\";10:10;;ja\r\n", System.Text.Encoding.UTF8.GetString(await _browser.GetByteArrayAsync("/zeiten.csv?offen=true")), StringComparison.Ordinal);
     }
 
     [Fact]
