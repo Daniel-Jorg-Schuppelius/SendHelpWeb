@@ -113,8 +113,21 @@
         }
     </section>
     <section class="karte">
-        <h2>Kunden löschen</h2>
-        <p>Entfernt auch Computer, Meldungen und erfasste Zeiten.</p>
-        <div><a class="knopf gefahr" href="/loeschen/kunde/@k.Id">Kunden löschen</a></div>
+        <h2 id="stilllegen">@(k.StillgelegtUm is null ? "Kunden stilllegen" : "Stillgelegt")</h2>
+        @if (k.StillgelegtUm is { } seit) {
+            <p>Dieser Kunde ruht seit @Ansicht.Zeit(seit). Er fehlt in Listen, Auswahl und Suche, seine Computer können nichts melden, und kein Kundencode gilt.</p>
+            <form method="post" asp-page-handler="Stilllegen"><button name="stilllegen" value="false">Wieder aktivieren</button></form>
+        } else {
+            <p>Für Kunden, die du nicht mehr betreust, deren Geschichte du aber behalten willst. Der Kunde verschwindet aus Listen, Auswahl und Suche, seine Computer können nichts mehr melden. Gelöscht wird nichts, und es lässt sich jederzeit zurücknehmen.</p>
+            <form method="post" asp-page-handler="Stilllegen"><button name="stilllegen" value="true">Kunden stilllegen</button></form>
+        }
+        <p class="leise">Die Löschfristen laufen weiter: Alte Meldungen und lange nicht verbundene Computer verschwinden wie sonst auch.</p>
     </section>
+    @if (User.Verwalter()) {
+        <section class="karte">
+            <h2>Kunden löschen</h2>
+            <p>Entfernt auch Computer, Meldungen und erfasste Zeiten.</p>
+            <div><a class="knopf gefahr" href="/loeschen/kunde/@k.Id">Kunden löschen</a></div>
+        </section>
+    }
 </div>

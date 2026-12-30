@@ -66,7 +66,7 @@ public static class Endpunkte {
 
         var betreuer = api.MapGroup("/betreuer").AddEndpointFilter(async (kontext, weiter) => {
             var http = kontext.HttpContext;
-            http.Items[EmpfaengerMerker] = http.RequestServices.GetRequiredService<Empfaengerzugaenge>().MeldetSich(Bearer(http)) ?? throw UngueltigerSchluessel();
+            http.Items[EmpfaengerMerker] = http.RequestServices.GetRequiredService<Empfaengerzugaenge>().MeldetSich(Bearer(http), Clientversion(http.Request.Headers.UserAgent.ToString(), "SendHelp/")) ?? throw UngueltigerSchluessel();
             return await weiter(kontext);
         });
         betreuer.MapGet("/meldungen", (long? seit, Meldungen meldungen) => meldungen.Seit(Math.Max(0, seit ?? 0)));
@@ -128,11 +128,14 @@ public static class Endpunkte {
     internal static ApiFehler UngueltigerSchluessel() => ApiFehler.KeinZugang("Der Schlüssel ist ungültig oder gesperrt.");
 
     /// <summary>Aus „GetHelp/0.12.0“. Alles andere gilt als unbekannt, damit kein fremder Text in der Übersicht landet.</summary>
-    internal static string? Clientversion(string kennung) {
-        const string anfang = "GetHelp/";
+    internal static string? Clientversion(string kennung, string anfang = "GetHelp/") {
         return kennung.Length <= 40 && kennung.StartsWith(anfang, StringComparison.Ordinal)
             && Version.TryParse(kennung[anfang.Length..], out var v) && v is { Build: >= 0, Revision: < 0 } ? v.ToString() : null;
     }
+
+    /// <summary>Womit sich ein angebundenes Programm ausweist, etwa „workDiary-plugin/sendhelp“. Nur harmlose Zeichen, sonst gilt es als unbekannt.</summary>
+    internal static string? Programmkennung(string kennung) =>
+        kennung.Length is > 0 and <= 60 && char.IsAsciiLetterOrDigit(kennung[0]) && kennung.All(z => char.IsAsciiLetterOrDigit(z) || z is '.' or '/' or '-' or '_') ? kennung : null;
 
     internal static string Bearer(HttpContext http) {
         const string anfang = "Bearer ";

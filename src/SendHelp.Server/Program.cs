@@ -52,6 +52,8 @@ builder.Services.AddSingleton<Meldungen>();
 builder.Services.AddSingleton<Bildbremse>();
 builder.Services.AddSingleton<Kunden>();
 builder.Services.AddSingleton<Inventar>();
+builder.Services.AddSingleton<Geraetetausch>();
+builder.Services.AddSingleton<Kategorien>();
 builder.Services.AddSingleton<Aenderungen>();
 builder.Services.AddSingleton<SendHelp.Server.Web.Pcaktionen>();
 builder.Services.AddSingleton<Zeiten>();
@@ -101,9 +103,13 @@ builder.Services.AddRazorPages(o => {
     o.RootDirectory = "/Web";
     o.Conventions.AuthorizeFolder("/");
     o.Conventions.AllowAnonymousToPage("/Anmeldung/Anmelden");
+    // Textbausteine braucht jeder bei der Arbeit, und was die Löschseite darf, entscheidet sie je nach Art selbst.
+    foreach (var seite in Sitzung.NurVerwalter) {
+        o.Conventions.AuthorizePage($"/Verwaltung/{seite}", Sitzung.Verwalter);
+    }
 });
 builder.Services.AddAuthentication(Sitzung.Schema).AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, Sitzung>(Sitzung.Schema, null);
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(o => o.AddPolicy(Sitzung.Verwalter, regel => regel.RequireRole(Sitzung.Verwalter)));
 builder.Services.AddSingleton<Anmeldebremse>();
 builder.Services.AddSingleton<Bestaetigung>();
 builder.Services.AddSingleton<Ansicht>();

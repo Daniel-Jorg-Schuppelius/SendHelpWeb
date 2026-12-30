@@ -19,15 +19,15 @@ public sealed class BetreuerModel(Anmeldung anmeldung, Bestaetigung bestaetigung
 
     public void OnGet() => Liste = anmeldung.Uebersicht();
 
-    public IActionResult OnPostAnlegen(string? name, string? code) {
+    public IActionResult OnPostAnlegen(string? name, string? code, bool verwalter = false) {
         Name = name = name?.Trim() ?? "";
         if (name.Length is 0 or > Vertrag.Grenzen.Name) {
             Fehler = "Bitte einen Namen angeben.";
         } else if (anmeldung.Liste().Exists(b => b.Name == name)) {
             Fehler = $"Den Betreuer „{name}“ gibt es schon.";
         } else if ((Fehler = bestaetigung.Fehler(HttpContext, code)) is null) {
-            (Neu, Name) = (Einmalig.Zugang(name, anmeldung.Anlegen(name)), null);
-            aenderungen.Von(User, "Betreuer angelegt", name);
+            (Neu, Name) = (Einmalig.Zugang(name, anmeldung.Anlegen(name, verwalter)), null);
+            aenderungen.Von(User, verwalter ? "Verwalter angelegt" : "Betreuer angelegt", name);
         }
         OnGet();
         return Page();
@@ -53,6 +53,22 @@ public sealed class BetreuerModel(Anmeldung anmeldung, Bestaetigung bestaetigung
         if ((Fehler = bestaetigung.Fehler(HttpContext, code)) is null) {
             Neu = Einmalig.Zugang(betreuer.Name, anmeldung.Zuruecksetzen(betreuer.Name));
             aenderungen.Von(User, "Zugang eines Betreuers zurückgesetzt", betreuer.Name);
+        }
+        OnGet();
+        return Page();
+    }
+
+    /// <summary>Gibt oder nimmt die Rolle des Verwalters. Sie öffnet alles, deshalb mit Einmalcode. Einer muss es immer bleiben.</summary>
+    public IActionResult OnPostRolle(long id, bool verwalter, string? code) {
+        if (anmeldung.Lesen(id) is not { } betreuer) {
+            return NotFound();
+        }
+        if ((Fehler = bestaetigung.Fehler(HttpContext, code)) is null) {
+            if (anmeldung.VerwalterSetzen(id, verwalter)) {
+                aenderungen.Von(User, verwalter ? "Zum Verwalter gemacht" : "Rolle des Verwalters genommen", betreuer.Name);
+                return RedirectToPage();
+            }
+            Fehler = "Das geht nicht: Mindestens ein Verwalter muss bleiben.";
         }
         OnGet();
         return Page();

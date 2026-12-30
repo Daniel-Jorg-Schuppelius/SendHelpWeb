@@ -63,5 +63,5 @@ public sealed class Inventar(Datenbank datenbank) {
     internal static int Aufraeumen(Microsoft.Data.Sqlite.SqliteConnection db) => db.Ausfuehren("""
         DELETE FROM inventar WHERE NOT EXISTS (SELECT 1 FROM arbeitsplaetze a WHERE a.kunde_id = inventar.kunde_id AND a.rechner = inventar.rechner COLLATE NOCASE)
             AND NOT EXISTS (SELECT 1 FROM geraete g WHERE g.kunde_id = inventar.kunde_id AND g.rechner = inventar.rechner COLLATE NOCASE)
-        """);
+        """) + Geraetetausch.Aufraeumen(db);
 }

@@ -95,34 +95,47 @@ Einmalcode zur Bestätigung eingibt, wird überall abgemeldet.
 Den ersten Betreuer legt der Befehl an, alle weiteren die Seite „Betreuer“ in der Verwaltung. Sie zeigt Kennwort
 und Geheimnis ebenfalls nur einmal.
 
+Es gibt zwei Rollen. Verwalter öffnen die Verwaltung und löschen Kunden, Empfänger, Anbindungen und Betreuer. Alle anderen
+Betreuer arbeiten mit Meldungen, Kunden, Computern, Terminen, Zeiten und Textbausteinen. Der Befehl legt Verwalter an, die Seite
+„Betreuer“ lässt die Wahl. Wer seinen Zugang schon vor den Rollen hatte, ist Verwalter. Den letzten Verwalter kann niemand herabstufen oder löschen.
+
+Unter „Mein Zugang“ erzeugt jeder acht Wiederherstellungscodes für den Tag, an dem das Handy fehlt. Ein Code ersetzt beim Anmelden
+einmal den Einmalcode, das Kennwort braucht es weiterhin. Danach lässt sich dort die Authenticator-App neu einrichten. Gespeichert
+sind nur die Hashwerte. Zum Löschen und für die anderen bestätigten Schritte gilt ein Wiederherstellungscode nicht.
+
 | Bereich | Inhalt |
 |---|---|
 | Übersicht | Startseite: was gerade drängt, die nächsten Aufgaben mit passendem Knopf, der heutige Tag, auffällige Computer, Meldungen je Woche und Stand der Dienste |
 | Leitstand | Links alles Offene oder alles von heute, das Dringende zuerst. Daneben die gewählte Meldung mit Chat, Verlauf und Notiz, Computer, Kunde und Bildschirmfoto auf Reitern, rechts das Wichtigste zum Computer, Uhr, frühere Lösungen und nächster Termin |
 | Neue Meldung | Anrufe, Mails und Gespräche selbst notieren, mit oder ohne Computer |
-| Meldung ändern | Über „Ändern“ in der Meldung: Dringlichkeit korrigieren, den Text von selbst Notiertem ändern und es an einen anderen Kunden oder Computer hängen, eine einzelne Meldung löschen |
-| Meldungen | Im Leitstand unter „Alle“: Suche über Text, Notiz, Hinweis, Nachrichten, Kunde, Computer und Benutzer, Filter nach Kunde, Dringlichkeit, Stand, zuständigem Betreuer und Zeitraum, einzelne Woche per Klick im Graphen, mehrere ankreuzen und zusammen erledigen oder einem Betreuer zuweisen, Liste als CSV für Excel |
+| Meldung ändern | Über „Ändern“ in der Meldung: Dringlichkeit korrigieren, den Text von selbst Notiertem ändern und es an einen anderen Kunden oder Computer hängen, Kategorie wählen, eine doppelt gemeldete Sache in einer anderen Meldung aufgehen lassen, eine einzelne Meldung löschen |
+| Meldungen | Im Leitstand unter „Alle“: Suche über Text, Notiz, Hinweis, Nachrichten, Kunde, Computer und Benutzer, Filter nach Kunde, Dringlichkeit, Stand, zuständigem Betreuer, Kategorie und Zeitraum, einzelne Woche per Klick im Graphen, mehrere ankreuzen und zusammen erledigen, einem Betreuer zuweisen oder einer Kategorie zuordnen, Liste als CSV für Excel |
 | Termine | Woche mit Terminen und zugesagten Rückrufen, einmalig oder wiederkehrend, anlegen, ändern, absagen, Zeit übernehmen, Datei für Outlook |
-| Kunden | Anlegen, Kundenakte mit Reitern für Meldungen, Computer, Benutzer, Zeiten, Termine, Kontakte und Einstellungen. Unter „Benutzer“ steht jeder Windows-Benutzer einmal mit seinen PCs und lässt sich an allen zugleich sperren |
-| Einstellungen eines Kunden | Kundencodes für eine Stunde, einen Tag, eine Woche oder vier Wochen, PCs und ihre Benutzer sperren, löschen oder zu einem anderen Kunden hängen, Name im Anruf, Anruf nachts, Projekt und Verknüpfung mit dem angebundenen Programm, Kunden löschen |
-| Computer | Alle PCs aller Kunden: volle Laufwerke, ausstehende Neustarts, gesperrte und solche, die sich 14 Tage nicht gemeldet haben; Suche, Filter nach Kunde, mehrere ankreuzen und zusammen sperren, freigeben oder umhängen, Liste als CSV für Excel |
-| Seite eines Computers | Über den Namen eines PCs: Zustand aus der letzten Diagnose, Standort, Seriennummer, Ende der Garantie und Notiz, seine Benutzer, Sperren, Umhängen zu einem anderen Kunden und die Meldungen von diesem PC |
+| Kunden | Anlegen, Kundenakte mit Reitern für Meldungen, Computer, Benutzer, Zeiten, Termine, Kontakte und Einstellungen. Unter „Benutzer“ steht jeder Windows-Benutzer einmal mit seinen PCs, lässt sich an allen zugleich sperren und mit einem Ansprechpartner aus „Kontakte“ verknüpfen. Stillgelegte Kunden stehen auf einem eigenen Reiter |
+| Einstellungen eines Kunden | Kundencodes für eine Stunde, einen Tag, eine Woche oder vier Wochen, PCs und ihre Benutzer sperren, löschen oder zu einem anderen Kunden hängen, Name im Anruf, Anruf nachts, Projekt und Verknüpfung mit dem angebundenen Programm, Kunden stilllegen, Kunden löschen (nur Verwalter) |
+| Computer | Alle PCs aller Kunden: volle Laufwerke, ausstehende Neustarts, gesperrte und solche, die sich 14 Tage nicht gemeldet haben; Suche, Filter nach Kunde, mehrere ankreuzen und zusammen sperren, freigeben, stilllegen oder umhängen, stillgelegte auf eigenem Reiter, Liste als CSV für Excel |
+| Seite eines Computers | Über den Namen eines PCs: Zustand aus der letzten Diagnose, Standort, Seriennummer, Ende der Garantie und Notiz, seine Benutzer mit Ansprechpartner, Sperren, Stilllegen, Ersetzen durch einen neuen PC, Umhängen zu einem anderen Kunden und die Meldungen von diesem PC |
 | Zeiten | Je Monat und Kunde oder alles noch nicht Abgerechnete, ändern samt Kunde und Betreuer, als abgerechnet markieren, auch als CSV für Excel oder als Datei für workDiary |
 | Auswertung | Meldungen je Woche und Kunde, Zeit je Monat, Vergleich mit dem Vormonat |
 | Suchen (Strg+K) | Kunden, Ansprechpartner, Telefonnummern in jeder Schreibweise, Computer und Meldungen |
 | Textbausteine | Antworten an Kunden und Lösungen für die Notiz, in der Meldung mit einem Klick einzufügen; zu erreichen über Verwaltung und Meldung |
 | Servicezeiten | Tage, Uhrzeiten, Feiertage nach Bundesland, Urlaub, Hinweis für Kunden; zu erreichen über Verwaltung |
 | Zugriffe | Adressen, die den Dienst aufgerufen haben, mit Zugang, falschen Anmeldungen und einzelnen Anfragen samt angemeldetem Betreuer; zu erreichen über Verwaltung |
-| Betreuer | Zugänge anlegen, Name und E-Mail-Adresse ändern, Zugang zurücksetzen, überall abmelden, löschen; zeigt letzte Anmeldung, offene Sitzungen und zugeordnete Empfänger; zu erreichen über Verwaltung |
-| Mein Zugang | Im Menü oben rechts: eigene E-Mail-Adresse, überall sonst abmelden, neues Kennwort erzeugen |
+| Kategorien | Worum es in Meldungen geht, etwa Drucker oder E-Mail: anlegen, umbenennen, löschen; zu erreichen über Verwaltung |
+| Betreuer | Zugänge anlegen, Verwalter ernennen oder zurückstufen, Name und E-Mail-Adresse ändern, Zugang zurücksetzen, überall abmelden, löschen; zeigt letzte Anmeldung, offene Sitzungen und zugeordnete Empfänger; zu erreichen über Verwaltung |
+| Mein Zugang | Im Menü oben rechts: eigene E-Mail-Adresse, überall sonst abmelden, neues Kennwort erzeugen, Wiederherstellungscodes, Authenticator-App neu einrichten |
 | Einstellungen | Anruf, E-Mail, Löschfristen, Grenzwerte und Adresse der Webübersicht; zu erreichen über Verwaltung |
-| Empfänger | SendHelp auf den PCs der Betreuer: einrichten, umbenennen, sperren, Schlüssel erneuern, einem Betreuer zuordnen, löschen; zu erreichen über Verwaltung |
-| Anbindungen | Angebundene Programme: anlegen, umbenennen, sperren, Schlüssel erneuern, löschen; zu erreichen über Verwaltung |
+| Empfänger | SendHelp auf den PCs der Betreuer: einrichten, umbenennen, sperren, Schlüssel erneuern, einem Betreuer zuordnen, löschen; zeigt die Version, sobald SendHelp sie nennt; zu erreichen über Verwaltung |
+| Anbindungen | Angebundene Programme: anlegen, umbenennen, sperren, Schlüssel erneuern, löschen; zeigt, womit sich das Programm meldet; zu erreichen über Verwaltung |
 | Protokoll | Wer was wann in der Verwaltung geändert hat, mit Suche; zu erreichen über Verwaltung |
 | Verwaltung | Startseite mit Reitern zu allen Seiten der Verwaltung: Stand von Anruf, E-Mail und Sicherung, Testanruf, Testmail, Bestand in Zahlen, die letzten Änderungen, Sicherung herunterladen |
 
-- Löschen, das Einrichten eines Empfängers, neue Schlüssel, jede Änderung unter „Einstellungen“, das Herunterladen der Sicherung, das Anlegen und Zurücksetzen eines Betreuers sowie ein neues eigenes Kennwort verlangen einen frischen Einmalcode. Der von der Anmeldung gilt nicht noch einmal.
+- Löschen, das Einrichten eines Empfängers, neue Schlüssel, jede Änderung unter „Einstellungen“, das Herunterladen der Sicherung, das Anlegen und Zurücksetzen eines Betreuers, das Ändern seiner Rolle, neue Wiederherstellungscodes sowie ein neues eigenes Kennwort verlangen einen frischen Einmalcode. Der von der Anmeldung gilt nicht noch einmal.
 - Standort, Seriennummer, Garantie und Notiz eines PCs trägt der Betreuer ein. Sie hängen am Namen des PCs beim Kunden, wandern beim Umhängen mit und verschwinden mit dem PC.
+- Stilllegen ist für Kunden und PCs, die nicht mehr betreut werden, deren Geschichte aber bleiben soll: Sie verschwinden aus Listen, Auswahl und Suche und können nichts mehr melden, auch nicht mit einem gültigen Kundencode. Gelöscht wird nichts, es lässt sich jederzeit zurücknehmen, und die Löschfristen laufen weiter.
+- „Ersetzen“ auf der Seite eines PCs gibt seine Geschichte an einen neuen PC desselben Kunden: Meldungen wandern zum gleichnamigen Benutzer, Standort und Notiz dorthin, wo beim neuen noch nichts steht. Seriennummer und Garantie bleiben beim alten Gerät. Der alte PC wird stillgelegt, beide zeigen den Tausch mit Datum. Benutzer, die sich am neuen PC noch nie angemeldet haben, stehen dort mit ihren Meldungen, bis sie es tun.
+- Eine doppelt gemeldete Sache geht über „Ändern“ in einer anderen offenen Meldung desselben Kunden auf: Zeiten, Termine und Uhr wandern mit, der Text steht danach in der Notiz der anderen, die Meldung selbst ist erledigt und verweist auf sie. Rückgängig machen lässt sich das nicht.
+- Ein Ansprechpartner hinter einem Windows-Benutzer steht mit Name und Telefon in dessen Meldungen und an dessen Computern.
 - Zuständig für eine Meldung wird, wer sie als Erster in Arbeit nimmt oder selbst notiert. Ändern lässt sich das über „Ändern“ in der Meldung oder für mehrere zugleich in der Liste. Gesammeltes Erledigen schreibt weder Zeit noch Notiz.
 - Das Protokoll hält Änderungen in der Verwaltung, Sperren, Umhängen und Löschen fest, mit Betreuer, Zeit und dem Namen dessen, was geändert wurde, auch wenn es gelöscht ist. Meldungstexte stehen nicht darin. Einträge verschwinden nach einem Jahr.
 - Angaben zu Computern stammen aus der letzten Meldung mit Diagnose und verschwinden mit ihr.

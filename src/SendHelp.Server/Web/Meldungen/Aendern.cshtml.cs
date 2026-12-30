@@ -5,7 +5,11 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 namespace SendHelp.Server.Web;
 
 /// <summary>Korrigiert eine Meldung nachträglich: Dringlichkeit, bei selbst notierten auch Kunde und Computer. Und löscht sie einzeln.</summary>
-public sealed class MeldungAendernModel(Meldungen meldungen, Kunden kunden, Anmeldung anmeldung, Aenderungen aenderungen, Bestaetigung bestaetigung) : PageModel {
+public sealed class MeldungAendernModel(Meldungen meldungen, Kunden kunden, Anmeldung anmeldung, Kategorien kategorien, Aenderungen aenderungen, Bestaetigung bestaetigung) : PageModel {
+    public IReadOnlyList<Kategorie> Kategorien { get; private set; } = [];
+
+    /// <summary>Die anderen offenen Meldungen desselben Kunden, in denen diese aufgehen kann.</summary>
+    public IReadOnlyList<Listenzeile> Andere { get; private set; } = [];
     public IReadOnlyList<Betreuerkonto> Betreuer { get; private set; } = [];
     public long? Zustaendig { get; private set; }
     public MeldungEinzelheiten Einzelheiten { get; private set; } = null!;
@@ -24,6 +28,8 @@ public sealed class MeldungAendernModel(Meldungen meldungen, Kunden kunden, Anme
         }
         Einzelheiten = e;
         (Betreuer, Zustaendig) = (anmeldung.Liste(), meldungen.Zustaendig(id));
+        Kategorien = kategorien.Liste();
+        Andere = e.GehoertZu is not null ? [] : [.. meldungen.Liste(nurOffene: true, e.KundeId).Where(z => z.Meldung.Id != id && z.GehoertZu is null)];
         if (Eigene) {
             Kunden = [.. kunden.Liste().Select(k => (k, (IReadOnlyList<Computer>)kunden.Computer(k.Id)))];
             Wo = Kunden.SelectMany(k => k.Computer).Any(c => c.Id == e.PlatzId) ? $"c{e.KundeId}-{e.PlatzId}" : $"k{e.KundeId}";
@@ -31,7 +37,7 @@ public sealed class MeldungAendernModel(Meldungen meldungen, Kunden kunden, Anme
         return Page();
     }
 
-    public IActionResult OnPost(Guid id, Dringlichkeit? dringlichkeit, string? wo, string? text, long? zustaendig, bool mitZustaendig = false) {
+    public IActionResult OnPost(Guid id, Dringlichkeit? dringlichkeit, string? wo, string? text, long? zustaendig, bool mitZustaendig = false, long? kategorie = null, bool mitKategorie = false) {
         if (OnGet(id) is NotFoundResult nichts) {
             return nichts;
         }
@@ -61,7 +67,25 @@ public sealed class MeldungAendernModel(Meldungen meldungen, Kunden kunden, Anme
         if (mitZustaendig && zustaendig != Zustaendig) {
             meldungen.ZustaendigSetzen(id, zustaendig);
         }
+        if (mitKategorie && kategorie != Einzelheiten.KategorieId) {
+            meldungen.KategorieSetzen(id, kategorie);
+        }
         return RedirectToPage("/Meldungen/Meldung", new { id });
+    }
+
+    /// <summary>Diese Meldung geht in einer anderen desselben Kunden auf, siehe <see cref="Meldungen.Zusammenfuehren"/>.</summary>
+    public IActionResult OnPostZusammen(Guid id, Guid? ziel) {
+        if (OnGet(id) is NotFoundResult nichts) {
+            return nichts;
+        }
+        if (ziel is not { } andere) {
+            Fehler = "Bitte die Meldung wählen, zu der diese gehört.";
+            return Page();
+        }
+        if ((Fehler = meldungen.Zusammenfuehren(id, andere, User.Betreuer())) is not null) {
+            return Page();
+        }
+        return RedirectToPage("/Meldungen/Meldung", new { id = andere });
     }
 
     public IActionResult OnPostLoeschen(Guid id, string? code) {

@@ -3,7 +3,9 @@ using SendHelp.Server.Vertrag;
 namespace SendHelp.Server;
 
 /// <summary>Ein PC, auf dem der Client mit einem Kundencode eingerichtet wurde.</summary>
-public sealed record GeraetZeile(long Id, long KundeId, string Rechner, DateTime AngelegtUm, DateTime ZuletztUm, bool Gesperrt, int Benutzer);
+public sealed record GeraetZeile(long Id, long KundeId, string Rechner, DateTime AngelegtUm, DateTime ZuletztUm, bool Gesperrt, int Benutzer) {
+    public bool Stillgelegt { get; init; }
+}
 
 /// <summary>Die PCs der Kunden. Jeder hat seit dem Installieren einen eigenen, dauerhaften Schlüssel.</summary>
 public sealed class Geraete(Datenbank datenbank, Kundencodes codes, TimeProvider uhr, Grenzwerte grenzen) {
@@ -17,10 +19,10 @@ public sealed class Geraete(Datenbank datenbank, Kundencodes codes, TimeProvider
         using var db = datenbank.Oeffnen();
         return db.Zeilen($"""
             SELECT g.id, g.kunde_id, g.rechner, g.angelegt_um, g.zuletzt_um, g.gesperrt,
-                   (SELECT COUNT(*) FROM arbeitsplaetze a WHERE a.geraet_id = g.id)
+                   (SELECT COUNT(*) FROM arbeitsplaetze a WHERE a.geraet_id = g.id), g.stillgelegt_um IS NOT NULL
             FROM geraete g WHERE {bedingung} ORDER BY g.rechner COLLATE NOCASE, g.id
             """, z => new GeraetZeile(z.GetInt64(0), z.GetInt64(1), z.Text("rechner"), z.Zeit("angelegt_um"), z.Zeit("zuletzt_um"),
-                z.GetInt64(5) != 0, z.GetInt32(6)), ("$wert", wert));
+                z.GetInt64(5) != 0, z.GetInt32(6)) { Stillgelegt = z.GetInt64(7) != 0 }, ("$wert", wert));
     }
 
     /// <summary>Sperrt den PC mit allen seinen Benutzern, etwa ein verlorenes Notebook.</summary>
@@ -28,6 +30,11 @@ public sealed class Geraete(Datenbank datenbank, Kundencodes codes, TimeProvider
         using var db = datenbank.Oeffnen();
         return db.Ausfuehren("UPDATE geraete SET gesperrt = $gesperrt WHERE id = $id AND kunde_id = $kunde",
             ("$id", id), ("$kunde", kunde), ("$gesperrt", gesperrt ? 1 : 0)) == 1;
+    }
+
+    public bool Stilllegen(long kunde, long id, DateTime? seit) {
+        using var db = datenbank.Oeffnen();
+        return db.Ausfuehren("UPDATE geraete SET stillgelegt_um = $um WHERE id = $id AND kunde_id = $kunde", ("$id", id), ("$kunde", kunde), ("$um", seit?.Millisekunden())) == 1;
     }
 
     /// <summary>
@@ -70,7 +77,7 @@ public sealed class Geraete(Datenbank datenbank, Kundencodes codes, TimeProvider
     /// <summary>Lebenszeichen eines PCs, an dem sich noch niemand angemeldet hat.</summary>
     public bool MeldetSich(string schluessel) {
         using var db = datenbank.Oeffnen();
-        return db.Ausfuehren("UPDATE geraete SET zuletzt_um = $jetzt WHERE schluessel_hash = $hash AND gesperrt = 0",
+        return db.Ausfuehren("UPDATE geraete SET zuletzt_um = $jetzt WHERE schluessel_hash = $hash AND gesperrt = 0 AND stillgelegt_um IS NULL AND NOT EXISTS (SELECT 1 FROM kunden k WHERE k.id = kunde_id AND k.stillgelegt_um IS NOT NULL)",
             ("$jetzt", Jetzt.Millisekunden()), ("$hash", Schluessel.Hash(schluessel))) == 1;
     }
 }

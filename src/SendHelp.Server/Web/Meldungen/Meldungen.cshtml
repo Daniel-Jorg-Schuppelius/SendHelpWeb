@@ -42,6 +42,12 @@
                 <option value="@MeldungenModel.Niemand" selected="@(Model.Zustaendig == MeldungenModel.Niemand)">Noch niemand</option>
             </select>
         }
+        @if (Model.Kategorien.Count > 0) {
+            <select name="kategorie" aria-label="Kategorie">
+                <option value="">Jede Kategorie</option>
+                @foreach (var c in Model.Kategorien) {<option value="@c.Id" selected="@(c.Id == Model.Kategorie)">@c.Name</option>}
+            </select>
+        }
         @if (woche is null) {
             <label class="nebenbei">ab <input type="date" name="von" value="@(Model.Von is { } v ? Zeiten.Tagestext(v) : null)" aria-label="Eingegangen ab"></label>
             <label class="nebenbei">bis <input type="date" name="bis" value="@(Model.Bis is { } b ? Zeiten.Tagestext(b) : null)" aria-label="Eingegangen bis"></label>
@@ -82,6 +88,13 @@
             <option value="@MeldungenModel.Niemand">Niemand</option>
         </select>
         <button form="sammel" name="aktion" value="zuweisen">Zuweisen</button>
+        @if (Model.Kategorien.Count > 0) {
+            <select form="sammel" name="kategorie" aria-label="Einordnen in">
+                @foreach (var c in Model.Kategorien) {<option value="@c.Id">@c.Name</option>}
+                <option value="@MeldungenModel.Niemand">Keine Kategorie</option>
+            </select>
+            <button form="sammel" name="aktion" value="einordnen">Einordnen</button>
+        }
     </div>
 }
 @if (Model.Liste.Count == Meldungen.JeAntwort) {

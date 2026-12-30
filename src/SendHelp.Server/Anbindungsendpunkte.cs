@@ -17,7 +17,7 @@ public static class Anbindungsendpunkte {
     public static void Einrichten(RouteGroupBuilder api) {
         var anbindung = api.MapGroup("/anbindung").AddEndpointFilter(async (kontext, weiter) => {
             var http = kontext.HttpContext;
-            http.Items[Merker] = http.RequestServices.GetRequiredService<Anbindungen>().MeldetSich(Endpunkte.Bearer(http)) ?? throw Endpunkte.UngueltigerSchluessel();
+            http.Items[Merker] = http.RequestServices.GetRequiredService<Anbindungen>().MeldetSich(Endpunkte.Bearer(http), Endpunkte.Programmkennung(http.Request.Headers.UserAgent.ToString())) ?? throw Endpunkte.UngueltigerSchluessel();
             return await weiter(kontext);
         });
 
@@ -25,7 +25,7 @@ public static class Anbindungsendpunkte {
 
         anbindung.MapGet("/kunden", (Kunden kunden) => {
             var personen = kunden.AllePersonen();
-            return kunden.Liste().Select(k => Kunde(k, personen[k.Id]));
+            return kunden.Liste(mitStillgelegten: true).Select(k => Kunde(k, personen[k.Id])); // Sonst legte das andere Programm einen ruhenden Kunden neu an.
         });
         anbindung.MapPost("/kunden", (AnbindungKundeEingabe k, Kunden kunden) => {
             var id = kunden.VonAussenAnlegen(Daten(k), k.FremdId, k.Projekt, Personen(k));

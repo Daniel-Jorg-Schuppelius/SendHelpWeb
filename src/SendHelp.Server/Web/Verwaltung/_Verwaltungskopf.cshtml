@@ -4,12 +4,16 @@
     var seiten = new (string Name, string Titel, string Adresse)[] {
         ("betrieb", "Betrieb", "/verwaltung"), ("betreuer", "Betreuer", "/betreuer"), ("empfaenger", "Empfänger", "/empfaenger"),
         ("anbindungen", "Anbindungen", "/anbindungen"), ("einstellungen", "Einstellungen", "/einstellungen"), ("servicezeiten", "Servicezeiten", "/servicezeiten"),
-        ("bausteine", "Textbausteine", "/bausteine"), ("zugriffe", "Zugriffe", "/zugriffe"), ("protokoll", "Protokoll", "/protokoll"),
+        ("bausteine", "Textbausteine", "/bausteine"), ("kategorien", "Kategorien", "/kategorien"), ("zugriffe", "Zugriffe", "/zugriffe"), ("protokoll", "Protokoll", "/protokoll"),
     };
+    // Wer kein Verwalter ist, kommt nur zu den Textbausteinen: Die braucht jeder bei der Arbeit.
+    if (!User.Verwalter()) {
+        seiten = [.. seiten.Where(s => s.Name == "bausteine")];
+    }
 }
 <header class="aktenkopf">
     <div class="titelzeile">
-        <div class="titel"><h1>Verwaltung</h1></div>
+        <div class="titel"><h1>@(User.Verwalter() ? "Verwaltung" : "Textbausteine")</h1></div>
     </div>
     <nav class="blattreiter" aria-label="Verwaltung">
         @foreach (var s in seiten) {

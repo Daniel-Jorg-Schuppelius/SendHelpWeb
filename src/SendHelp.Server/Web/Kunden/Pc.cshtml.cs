@@ -7,7 +7,7 @@ namespace SendHelp.Server.Web;
 /// Alles zu einem PC an einer Stelle: Zustand, Benutzer, Meldungen und was der Betreuer selbst dazu festhält.
 /// Die Adresse nennt einen seiner Benutzer; gemeint ist immer der ganze PC.
 /// </summary>
-public sealed class PcModel(Kunden kunden, Meldungen meldungen, Arbeitsplaetze arbeitsplaetze, Inventar inventar, Pcaktionen aktionen, Aenderungen aenderungen, Ansicht ansicht) : PageModel {
+public sealed class PcModel(Kunden kunden, Meldungen meldungen, Arbeitsplaetze arbeitsplaetze, Inventar inventar, Geraetetausch tausch, Pcaktionen aktionen, Aenderungen aenderungen, Ansicht ansicht) : PageModel {
     public const int MeldungenHoechstens = 30;
 
     public Pc Pc { get; private set; } = null!;
@@ -15,6 +15,10 @@ public sealed class PcModel(Kunden kunden, Meldungen meldungen, Arbeitsplaetze a
     public IReadOnlyList<Listenzeile> Meldungen { get; private set; } = [];
     public Dictionary<long, int> Meldungszahl { get; private set; } = [];
     public IReadOnlyList<Kunde> Andere { get; private set; } = [];
+    /// <summary>Die anderen PCs desselben Kunden, die diesen ablösen können: je PC ein Benutzer als Adresse.</summary>
+    public IReadOnlyList<Computer> Nachfolger { get; private set; } = [];
+    public IReadOnlyList<Tauschvermerk> Tausch { get; private set; } = [];
+    public Dictionary<string, Kontaktperson> Personen { get; private set; } = [];
     /// <summary>Die Zugänge des PCs selbst. Leer bei PCs aus der Zeit davor.</summary>
     public IReadOnlyList<long> Geraete { get; private set; } = [];
     public bool Still { get; private set; }
@@ -32,9 +36,12 @@ public sealed class PcModel(Kunden kunden, Meldungen meldungen, Arbeitsplaetze a
         Meldungen = meldungen.VomComputer(pc.KundeId, pc.Rechner, MeldungenHoechstens);
         Meldungszahl = kunden.MeldungenJePlatz(pc.KundeId);
         Andere = [.. kunden.Liste().Where(k => k.Id != pc.KundeId)];
+        Nachfolger = [.. kunden.Computer(pc.KundeId).Where(c => !string.Equals(c.Rechner, pc.Rechner, StringComparison.OrdinalIgnoreCase)).DistinctBy(c => c.Rechner, StringComparer.OrdinalIgnoreCase)];
+        Tausch = tausch.Vermerke(pc.KundeId, pc.Rechner);
+        Personen = kunden.Benutzerpersonen(pc.KundeId);
         Geraete = [.. pc.Benutzer.Select(b => b.GeraetId).OfType<long>().Distinct()];
-        Still = !pc.Gesperrt && ansicht.Jetzt.UtcDateTime - pc.ZuletztUm > TimeSpan.FromDays(ComputerModel.StillTage);
-        Veraltet = !pc.Gesperrt && kunden.NeuesteVersion() is { } neueste && (pc.Version is null || pc.Version < neueste);
+        Still = !pc.Gesperrt && !pc.Stillgelegt && ansicht.Jetzt.UtcDateTime - pc.ZuletztUm > TimeSpan.FromDays(ComputerModel.StillTage);
+        Veraltet = !pc.Gesperrt && !pc.Stillgelegt && kunden.NeuesteVersion() is { } neueste && (pc.Version is null || pc.Version < neueste);
         return Page();
     }
 
@@ -67,6 +74,27 @@ public sealed class PcModel(Kunden kunden, Meldungen meldungen, Arbeitsplaetze a
         }
         aktionen.Sperren(User, pc, sperren);
         return RedirectToPage(null, null, new { platz }, "zugang");
+    }
+
+    public IActionResult OnPostStilllegen(long platz, bool stilllegen) {
+        if (kunden.Pc(platz) is not { } pc) {
+            return NotFound();
+        }
+        aktionen.Stilllegen(User, pc, stilllegen);
+        return RedirectToPage(null, null, new { platz }, "zugang");
+    }
+
+    /// <param name="neu">Ein Benutzer am PC, der diesen ablöst.</param>
+    public IActionResult OnPostErsetzen(long platz, long neu) {
+        if (kunden.Pc(platz) is not { } pc) {
+            return NotFound();
+        }
+        if (kunden.Pc(neu) is not { } nachfolger || !aktionen.Ersetzen(User, pc, nachfolger)) {
+            Fehler = "Diesen Computer gibt es beim Kunden nicht mehr.";
+            return OnGet(platz);
+        }
+        // Zur Seite des neuen PCs: Der alte besteht womöglich gar nicht mehr.
+        return RedirectToPage(new { platz = neu });
     }
 
     public IActionResult OnPostUmhaengen(long platz, long ziel) {

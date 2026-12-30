@@ -281,6 +281,7 @@ public sealed class Ansicht(Servicezeiten zeiten, TimeProvider uhr) {
             await http.Response.WriteAsync(http.Response.StatusCode switch {
                 404 => "Diese Seite gibt es nicht.",
                 400 => "Das Formular ist abgelaufen. Bitte die Seite neu laden.",
+                403 => "Das darf nur ein Verwalter.",
                 _ => "Das hat nicht geklappt.",
             });
         }

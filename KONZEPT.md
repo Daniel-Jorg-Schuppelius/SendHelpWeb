@@ -229,6 +229,7 @@ Antwort auf Meldung und Statusabfrage:
 Der Empfänger hat einen eigenen, sperrbaren Schlüssel. Er erhält nur, was für den
 Rückruf nötig ist: Kunde, Dringlichkeit, Zeiten, Meldungstext, Telefonnummer, E-Mail-Adresse, Abgleichnummer, Status und die IDs von AnyDesk und TeamViewer. Die übrige Diagnose und der Screenshot öffnen sich in der Webübersicht nach Anmeldung. Dort stehen
 auch der Verlauf je Kunde, die Kundenakte mit Anschrift, Ansprechpartnern, Notizen und Computern, die erfassten Zeiten und die Verwaltung.
+In die Verwaltung kommen nur Verwalter, und nur sie löschen Kunden. Der Empfänger nennt seine Version im Kopf `User-Agent` als `SendHelp/x.y.z`, ein angebundenes Programm seinen Namen.
 
 Der Dienst startet für jeden Anruf baresip und steuert es über dessen Standardeingabe. Der Tastendruck
 kommt über die Ausgabe zurück. Wird eine Meldung am PC gelesen,
@@ -248,7 +249,8 @@ wird bei der Installation hinterlegt und kommt nie vom Server, damit niemand sie
    Das funktioniert auch auf Terminalservern.
 3. Der Client legt ihn über DPAPI verschlüsselt ab, der Server speichert nur den Hashwert.
 4. Der Kundencode kann nur PCs und Arbeitsplätze anmelden, sonst nichts. Er läuft ab und lässt sich vorher beenden.
-   Eingerichtete PCs stehen beim Kunden und lassen sich mit allen Benutzern sperren oder löschen.
+   Eingerichtete PCs stehen beim Kunden und lassen sich mit allen Benutzern sperren, stilllegen oder löschen.
+   Ein stillgelegter Kunde oder PC verhält sich gegenüber GetHelp wie ein gesperrter, bleibt aber mit seiner Geschichte erhalten.
 
 ### Risiken
 

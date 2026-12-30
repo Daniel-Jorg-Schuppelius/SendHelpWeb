@@ -1,6 +1,9 @@
 namespace SendHelp.Server;
 
-public sealed record AnbindungZeile(long Id, string Name, DateTime? ZuletztUm, bool Gesperrt);
+public sealed record AnbindungZeile(long Id, string Name, DateTime? ZuletztUm, bool Gesperrt) {
+    /// <summary>Womit sich das Programm zuletzt ausgewiesen hat, etwa „workDiary-plugin/sendhelp“.</summary>
+    public string? Programm { get; init; }
+}
 
 /// <summary>
 /// Zugänge für fremde Programme wie das Plugin in workDiary. Sie holen selbst ab: Der Dienst baut nie eine Verbindung
@@ -14,8 +17,8 @@ public sealed class Anbindungen(Datenbank datenbank, TimeProvider uhr) {
 
     public List<AnbindungZeile> Liste() {
         using var db = datenbank.Oeffnen();
-        return db.Zeilen("SELECT id, name, zuletzt_um, gesperrt FROM anbindungen ORDER BY name COLLATE NOCASE",
-            z => new AnbindungZeile(z.GetInt64(0), z.GetString(1), z.ZeitOderNull("zuletzt_um"), z.GetInt64(3) != 0));
+        return db.Zeilen("SELECT id, name, zuletzt_um, gesperrt, programm FROM anbindungen ORDER BY name COLLATE NOCASE",
+            z => new AnbindungZeile(z.GetInt64(0), z.GetString(1), z.ZeitOderNull("zuletzt_um"), z.GetInt64(3) != 0) { Programm = z.TextOderNull("programm") });
     }
 
     /// <returns>Der Schlüssel. Gespeichert ist nur sein Hashwert.</returns>
@@ -67,16 +70,18 @@ public sealed class Anbindungen(Datenbank datenbank, TimeProvider uhr) {
 
     /// <summary>Prüft den Schlüssel und merkt sich ab und zu den Zeitpunkt.</summary>
     /// <returns>Nummer der Anbindung, oder null bei falschem oder gesperrtem Schlüssel.</returns>
-    public long? MeldetSich(string schluessel) {
+    /// <param name="programm">Womit sich das Programm ausweist, schon geprüft.</param>
+    public long? MeldetSich(string schluessel, string? programm = null) {
         using var db = datenbank.Oeffnen();
         var hash = Schluessel.Hash(schluessel);
-        var treffer = db.Zeilen("SELECT id, zuletzt_um FROM anbindungen WHERE schluessel_hash = $hash AND gesperrt = 0",
-            z => (Id: z.GetInt64(0), Zuletzt: z.ZeitOderNull("zuletzt_um")), ("$hash", hash));
+        var treffer = db.Zeilen("SELECT id, zuletzt_um, programm FROM anbindungen WHERE schluessel_hash = $hash AND gesperrt = 0",
+            z => (Id: z.GetInt64(0), Zuletzt: z.ZeitOderNull("zuletzt_um"), Programm: z.TextOderNull("programm")), ("$hash", hash));
         if (treffer.Count == 0) {
             return null;
         }
-        if (treffer[0].Zuletzt is not { } zuletzt || Jetzt - zuletzt > Schreibabstand) {
-            db.Ausfuehren("UPDATE anbindungen SET zuletzt_um = $jetzt WHERE schluessel_hash = $hash", ("$jetzt", Jetzt.Millisekunden()), ("$hash", hash));
+        if (treffer[0].Zuletzt is not { } zuletzt || Jetzt - zuletzt > Schreibabstand || (programm is not null && programm != treffer[0].Programm)) {
+            db.Ausfuehren("UPDATE anbindungen SET zuletzt_um = $jetzt, programm = COALESCE($programm, programm) WHERE schluessel_hash = $hash",
+                ("$jetzt", Jetzt.Millisekunden()), ("$hash", hash), ("$programm", programm));
         }
         return treffer[0].Id;
     }

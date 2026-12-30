@@ -19,6 +19,14 @@
 @if (Model.Fehler is not null) {
     <p class="fehler" role="alert">@Model.Fehler</p>
 }
+@if (Model.Ruhende > 0) {
+    <div class="filter">
+        <nav class="reiter" aria-label="Auswahl">
+            <a href="/kunden" aria-current="@(Model.Stillgelegte ? null : "page")">Betreut <span>@Model.Aktive</span></a>
+            <a href="/kunden?stillgelegt=true" aria-current="@(Model.Stillgelegte ? "page" : null)">Stillgelegt <span>@Model.Ruhende</span></a>
+        </nav>
+    </div>
+}
 @if (Model.Liste.Count == 0) {
     <p class="leer">Noch kein Kunde angelegt.</p>
 } else {

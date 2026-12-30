@@ -22,6 +22,12 @@ public sealed class Arbeitsplaetze(Datenbank datenbank, Kundencodes codes, TimeP
                 z.Zeit("angelegt_um"), z.Zeit("zuletzt_um"), z.GetInt64(6) != 0));
     }
 
+    /// <summary>Nimmt einen Benutzer an einem PC aus dem Einsatz oder wieder hinein. Seine Meldungen bleiben.</summary>
+    public bool Stilllegen(long id, DateTime? seit) {
+        using var db = datenbank.Oeffnen();
+        return db.Ausfuehren("UPDATE arbeitsplaetze SET stillgelegt_um = $um WHERE id = $id AND intern = 0", ("$id", id), ("$um", seit?.Millisekunden())) == 1;
+    }
+
     public bool Sperren(long id, bool gesperrt = true) {
         using var db = datenbank.Oeffnen();
         return db.Ausfuehren("UPDATE arbeitsplaetze SET gesperrt = $gesperrt WHERE id = $id", ("$id", id), ("$gesperrt", gesperrt ? 1 : 0)) == 1;
@@ -77,7 +83,7 @@ public sealed class Arbeitsplaetze(Datenbank datenbank, Kundencodes codes, TimeP
     public RegistrierungAntwort RegistrierenAmGeraet(string geraet, string rechner, string benutzer) {
         using var db = datenbank.Oeffnen();
         using var tx = db.BeginTransaction();
-        var pc = db.Zeilen("SELECT g.id, k.id, k.name FROM geraete g JOIN kunden k ON k.id = g.kunde_id WHERE g.schluessel_hash = $hash AND g.gesperrt = 0",
+        var pc = db.Zeilen("SELECT g.id, k.id, k.name FROM geraete g JOIN kunden k ON k.id = g.kunde_id WHERE g.schluessel_hash = $hash AND g.gesperrt = 0 AND g.stillgelegt_um IS NULL AND k.stillgelegt_um IS NULL",
             z => (Id: z.GetInt64(0), KundeId: z.GetInt64(1), Kunde: z.GetString(2)), ("$hash", Schluessel.Hash(geraet)));
         if (pc.Count == 0) {
             throw ApiFehler.KeinZugang("Dieser PC ist nicht angemeldet oder gesperrt.");
@@ -89,21 +95,22 @@ public sealed class Arbeitsplaetze(Datenbank datenbank, Kundencodes codes, TimeP
 
     private RegistrierungAntwort Anlegen(SqliteConnection db, long kunde, string name, long? geraet, string rechner, string benutzer) {
         // Sonst käme ein gesperrter Benutzer wieder herein, sobald er seine gemerkten Daten löscht.
-        if (db.Wert<long>("SELECT COUNT(*) FROM arbeitsplaetze WHERE kunde_id = $kunde AND rechner = $rechner AND benutzer = $benutzer AND gesperrt = 1",
+        if (db.Wert<long>("SELECT COUNT(*) FROM arbeitsplaetze WHERE kunde_id = $kunde AND rechner = $rechner AND benutzer = $benutzer AND (gesperrt = 1 OR stillgelegt_um IS NOT NULL)",
             ("$kunde", kunde), ("$rechner", rechner), ("$benutzer", benutzer)) > 0) {
             throw ApiFehler.KeinZugang("Dieser Arbeitsplatz ist gesperrt.");
         }
-        var vorhanden = db.Wert<long>("SELECT COUNT(*) FROM arbeitsplaetze WHERE kunde_id = $kunde AND gesperrt = 0", ("$kunde", kunde));
+        var vorhanden = db.Wert<long>("SELECT COUNT(*) FROM arbeitsplaetze WHERE kunde_id = $kunde AND gesperrt = 0 AND stillgelegt_um IS NULL", ("$kunde", kunde));
         if (vorhanden >= grenzen.ArbeitsplaetzeJeKunde) {
             throw ApiFehler.Konflikt("Für diesen Kunden sind schon zu viele Arbeitsplätze angemeldet.");
         }
         var schluessel = Schluessel.Neu();
-        db.Ausfuehren("""
+        var neu = db.Wert<long>("""
             INSERT INTO arbeitsplaetze (kunde_id, geraet_id, rechner, benutzer, schluessel_hash, angelegt_um, zuletzt_um)
-            VALUES ($kunde, $geraet, $rechner, $benutzer, $hash, $jetzt, $jetzt)
+            VALUES ($kunde, $geraet, $rechner, $benutzer, $hash, $jetzt, $jetzt) RETURNING id
             """,
             ("$kunde", kunde), ("$geraet", geraet), ("$rechner", rechner), ("$benutzer", benutzer),
             ("$hash", Schluessel.Hash(schluessel)), ("$jetzt", Jetzt.Millisekunden()));
+        Geraetetausch.PlatzhalterAufnehmen(db, kunde, rechner, benutzer, neu);
         if (geraet is not null) {
             db.Ausfuehren("UPDATE geraete SET zuletzt_um = $jetzt WHERE id = $id", ("$jetzt", Jetzt.Millisekunden()), ("$id", geraet));
         }
@@ -115,8 +122,9 @@ public sealed class Arbeitsplaetze(Datenbank datenbank, Kundencodes codes, TimeP
         using var db = datenbank.Oeffnen();
         var hash = Schluessel.Hash(schluessel);
         var treffer = db.Zeilen("""
-            SELECT id, kunde_id, zuletzt_um, version FROM arbeitsplaetze a WHERE schluessel_hash = $hash AND gesperrt = 0
-                AND NOT EXISTS (SELECT 1 FROM geraete g WHERE g.id = a.geraet_id AND g.gesperrt = 1)
+            SELECT id, kunde_id, zuletzt_um, version FROM arbeitsplaetze a WHERE schluessel_hash = $hash AND gesperrt = 0 AND stillgelegt_um IS NULL
+                AND NOT EXISTS (SELECT 1 FROM geraete g WHERE g.id = a.geraet_id AND (g.gesperrt = 1 OR g.stillgelegt_um IS NOT NULL))
+                AND NOT EXISTS (SELECT 1 FROM kunden k WHERE k.id = a.kunde_id AND k.stillgelegt_um IS NOT NULL)
             """,
             z => (Platz: new Arbeitsplatz(z.GetInt64(0), z.GetInt64(1)), Zuletzt: z.Zeit("zuletzt_um"), Version: z.TextOderNull("version")), ("$hash", hash));
         if (treffer.Count == 0) {

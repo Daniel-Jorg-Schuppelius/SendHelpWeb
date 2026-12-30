@@ -95,7 +95,7 @@
             </ul>
         </section>
         <section class="karte">
-            <div class="kopf"><h2>Dienste</h2><a class="rechts" href="/verwaltung">Verwaltung</a></div>
+            <div class="kopf"><h2>Dienste</h2>@if (User.Verwalter()) {<a class="rechts" href="/verwaltung">Verwaltung</a>}</div>
             <ul class="dienste">
                 @foreach (var p in Model.Dienste) {
                     <li><i class="punkt @(p.Gut switch { true => "gut", false => "arbeitsunfaehig", _ => null })"></i><b>@p.Name</b><span class="@(p.Gut == false ? "fehler" : null)">@p.Text@(p.Um is { } um ? $", {Ansicht.Zeit(um)}" : "")</span></li>

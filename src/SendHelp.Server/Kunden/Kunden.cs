@@ -14,6 +14,9 @@ public sealed record Kunde(
 
     /// <summary>Projekt im angebundenen Programm, zu dem die Zeiten gehören.</summary>
     public string? Projekt { get; init; }
+
+    /// <summary>Seit wann der Kunde ruht: aus Listen und Suche verschwunden, seine PCs können nichts melden. Null, solange er betreut wird.</summary>
+    public DateTime? StillgelegtUm { get; init; }
 }
 
 /// <summary>Was der Betreuer über einen Kunden einträgt.</summary>
@@ -37,6 +40,12 @@ public sealed record Computer(
     DateTime? Stand, string? Windows, IReadOnlyList<string> Auffaellig, IReadOnlyList<Laufwerk> Laufwerke, IReadOnlyList<Fernziel> Zugaenge, long? GeraetId, Version? Version) {
     /// <summary>Der ganze PC ist gesperrt, nicht nur dieser Benutzer.</summary>
     public bool PcGesperrt { get; init; }
+
+    /// <summary>Der PC ist stillgelegt, etwa weil er ersetzt wurde. Er kann nichts melden und fehlt in den Listen.</summary>
+    public bool Stillgelegt { get; init; }
+
+    /// <summary>Der ganze Kunde ist stillgelegt.</summary>
+    public bool KundeStillgelegt { get; init; }
 }
 
 /// <summary>Ein PC in der Übersicht über alle Kunden, mit allen seinen Benutzern in einer Zeile.</summary>
@@ -46,6 +55,9 @@ public sealed record Computerzeile(long KundeId, string Kunde, string Rechner, s
     /// <summary>Einer seiner Benutzer, als Adresse für die Seite des PCs.</summary>
     public long PlatzId { get; init; }
     public IReadOnlyList<long> Plaetze { get; init; } = [];
+
+    /// <summary>Der PC oder sein Kunde ist stillgelegt.</summary>
+    public bool Stillgelegt { get; init; }
 }
 
 /// <summary>Ein PC mit allen seinen Benutzern, für seine eigene Seite.</summary>
@@ -54,7 +66,11 @@ public sealed record Pc(long KundeId, string Kunde, string Rechner, IReadOnlyLis
     public bool Gesperrt => Benutzer.All(b => b.Gesperrt || b.PcGesperrt);
     public DateTime ZuletztUm => Benutzer.Max(b => b.ZuletztUm);
     public Version? Version => Benutzer.Max(b => b.Version);
+    public bool Stillgelegt => Benutzer.All(b => b.Stillgelegt);
 }
+
+/// <summary>Der Ansprechpartner, der hinter einem Windows-Benutzer steckt.</summary>
+public sealed record Benutzerperson(string Benutzer, Kontaktperson Person);
 
 public static class KundenGrenzen {
     public const int Ansprechpartner = 200;
@@ -70,10 +86,10 @@ public static class KundenGrenzen {
 public sealed partial class Kunden(Datenbank datenbank) {
     private const string Spalten = """
         SELECT k.id, k.name, k.ansage, k.nachts, k.ansprechpartner, k.telefon, k.notiz,
-               (SELECT COUNT(*) FROM arbeitsplaetze a WHERE a.kunde_id = k.id AND a.intern = 0) AS computer,
+               (SELECT COUNT(*) FROM arbeitsplaetze a WHERE a.kunde_id = k.id AND a.intern = 0 AND a.stillgelegt_um IS NULL) AS computer,
                COALESCE(o.offene, 0) AS offene,
                (SELECT MAX(zuletzt_um) FROM arbeitsplaetze a WHERE a.kunde_id = k.id AND a.intern = 0) AS zuletzt_um,
-               k.mail, k.anschrift, k.fremd_id, k.projekt
+               k.mail, k.anschrift, k.fremd_id, k.projekt, k.stillgelegt_um
         FROM kunden k LEFT JOIN
             -- Einmal für alle gezählt und von den wenigen offenen Meldungen aus. CROSS JOIN legt diese Reihenfolge fest,
             -- sonst ginge SQLite je Kunde durch alle seine Meldungen.
@@ -91,9 +107,19 @@ public sealed partial class Kunden(Datenbank datenbank) {
     [GeneratedRegex(@"\(läuft seit ([^)]+)\)")]
     private static partial Regex LaeuftSeit();
 
-    public List<Kunde> Liste() {
+    /// <param name="mitStillgelegten">Sonst nur, wer betreut wird: So stehen ruhende Kunden in keiner Auswahl.</param>
+    public List<Kunde> Liste(bool mitStillgelegten = false) {
         using var db = datenbank.Oeffnen();
-        return db.Zeilen(Spalten + " ORDER BY k.name COLLATE NOCASE", KundeLesen);
+        return db.Zeilen(Spalten + (mitStillgelegten ? "" : " WHERE k.stillgelegt_um IS NULL") + " ORDER BY k.name COLLATE NOCASE", KundeLesen);
+    }
+
+    /// <summary>
+    /// Legt einen Kunden still oder nimmt ihn wieder auf. Stillgelegt verschwindet er aus Listen und Suche, seine PCs können
+    /// nichts melden und kein Kundencode gilt. Alles Bisherige bleibt, bis die üblichen Fristen es löschen.
+    /// </summary>
+    public bool Stilllegen(long id, DateTime? seit) {
+        using var db = datenbank.Oeffnen();
+        return db.Ausfuehren("UPDATE kunden SET stillgelegt_um = $um WHERE id = $id AND (stillgelegt_um IS NULL) = ($um IS NOT NULL)", ("$id", id), ("$um", seit?.Millisekunden())) == 1;
     }
 
     public Kunde? Lesen(long id) {
@@ -192,15 +218,49 @@ public sealed partial class Kunden(Datenbank datenbank) {
     /// keine, bleibt die bisherige des Ansprechpartners mit demselben Namen.
     /// </summary>
     private static void PersonenErsetzen(SqliteConnection db, long kunde, IReadOnlyList<Kontaktperson> personen) {
-        var aufgaben = db.Zeilen("SELECT name, aufgabe FROM ansprechpartner WHERE kunde_id = $kunde AND aufgabe IS NOT NULL",
-                z => (Name: z.GetString(0), Aufgabe: z.GetString(1)), ("$kunde", kunde))
-            .GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Aufgabe, StringComparer.OrdinalIgnoreCase);
-        db.Ausfuehren("DELETE FROM ansprechpartner WHERE kunde_id = $kunde", ("$kunde", kunde));
+        // Wer bleibt, behält seine Zeile: An ihr hängt, welcher Windows-Benutzer er ist.
+        var bisher = db.Zeilen("SELECT id, name, aufgabe FROM ansprechpartner WHERE kunde_id = $kunde ORDER BY id",
+            z => (Id: z.GetInt64(0), Name: z.GetString(1), Aufgabe: z.TextOderNull("aufgabe")), ("$kunde", kunde));
+        var frei = bisher.ToList();
         foreach (var p in personen) {
             var name = Leer(p.Name)!;
-            db.Ausfuehren("INSERT INTO ansprechpartner (kunde_id, name, aufgabe, telefon, mail) VALUES ($kunde, $name, $aufgabe, $telefon, $mail)",
-                ("$kunde", kunde), ("$name", name), ("$aufgabe", Leer(p.Aufgabe) ?? aufgaben.GetValueOrDefault(name)), ("$telefon", Leer(p.Telefon)), ("$mail", Leer(p.Mail)));
+            var alt = frei.FindIndex(b => string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase));
+            (string, object?)[] werte = [("$kunde", kunde), ("$name", name), ("$aufgabe", Leer(p.Aufgabe) ?? (alt >= 0 ? frei[alt].Aufgabe : null)), ("$telefon", Leer(p.Telefon)), ("$mail", Leer(p.Mail))];
+            if (alt >= 0) {
+                db.Ausfuehren("UPDATE ansprechpartner SET name = $name, aufgabe = $aufgabe, telefon = $telefon, mail = $mail WHERE id = $id", [.. werte, ("$id", frei[alt].Id)]);
+                frei.RemoveAt(alt);
+            } else {
+                db.Ausfuehren("INSERT INTO ansprechpartner (kunde_id, name, aufgabe, telefon, mail) VALUES ($kunde, $name, $aufgabe, $telefon, $mail)", werte);
+            }
         }
+        foreach (var weg in frei) {
+            db.Ausfuehren("DELETE FROM ansprechpartner WHERE id = $id", ("$id", weg.Id));
+        }
+    }
+
+    /// <summary>Welcher Ansprechpartner hinter welchem Windows-Benutzer steckt. Gilt an allen PCs des Kunden.</summary>
+    /// <returns>Nach dem Namen des Benutzers, ohne Rücksicht auf Groß- und Kleinschreibung.</returns>
+    public Dictionary<string, Kontaktperson> Benutzerpersonen(long kunde) {
+        using var db = datenbank.Oeffnen();
+        return db.Zeilen("""
+            SELECT b.benutzer, p.id, p.name, p.aufgabe, p.telefon, p.mail FROM benutzerpersonen b JOIN ansprechpartner p ON p.id = b.person_id
+            WHERE b.kunde_id = $kunde AND p.kunde_id = $kunde
+            """, z => (Benutzer: z.GetString(0), Person: new Kontaktperson(z.GetInt64(1), z.GetString(2), z.TextOderNull("aufgabe"), z.TextOderNull("telefon"), z.TextOderNull("mail"))), ("$kunde", kunde))
+            .ToDictionary(b => b.Benutzer, b => b.Person, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <param name="person">Null löst die Zuordnung.</param>
+    /// <returns>Falsch, wenn der Ansprechpartner nicht zu diesem Kunden gehört.</returns>
+    public bool BenutzerZuordnen(long kunde, string benutzer, long? person) {
+        using var db = datenbank.Oeffnen();
+        if (person is null) {
+            db.Ausfuehren("DELETE FROM benutzerpersonen WHERE kunde_id = $kunde AND benutzer = $benutzer", ("$kunde", kunde), ("$benutzer", benutzer));
+            return true;
+        }
+        return db.Ausfuehren("""
+            INSERT INTO benutzerpersonen (kunde_id, benutzer, person_id) SELECT $kunde, $benutzer, id FROM ansprechpartner WHERE id = $person AND kunde_id = $kunde
+            ON CONFLICT (kunde_id, benutzer) DO UPDATE SET person_id = excluded.person_id
+            """, ("$kunde", kunde), ("$benutzer", benutzer), ("$person", person)) == 1;
     }
 
     /// <summary>Die Ansprechpartner aller Kunden in einer Abfrage, für die Liste der Anbindung.</summary>
@@ -330,7 +390,9 @@ public sealed partial class Kunden(Datenbank datenbank) {
             .GroupBy(c => (c.KundeId, Rechner: c.Computer.Rechner.ToUpperInvariant()))
             .Select(pc => new Computerzeile(pc.Key.KundeId, pc.First().Kunde, pc.First().Computer.Rechner,
                 string.Join(", ", pc.Select(c => c.Computer.Benutzer)), pc.Max(c => c.Computer.ZuletztUm), pc.All(c => c.Computer.Gesperrt || c.Computer.PcGesperrt), pc.Max(c => c.Computer.Version),
-                pc.Select(c => c.Computer).OrderByDescending(c => c.Stand ?? DateTime.MinValue).First()) { PlatzId = pc.First().Computer.Id, Plaetze = [.. pc.Select(c => c.Computer.Id)] })];
+                pc.Select(c => c.Computer).OrderByDescending(c => c.Stand ?? DateTime.MinValue).First()) {
+                    PlatzId = pc.First().Computer.Id, Plaetze = [.. pc.Select(c => c.Computer.Id)], Stillgelegt = pc.All(c => c.Computer.Stillgelegt || c.Computer.KundeStillgelegt),
+                })];
     }
 
     /// <summary>Der PC, an dem dieser Benutzer angemeldet ist, mit allen anderen Benutzern desselben PCs.</summary>
@@ -361,11 +423,12 @@ public sealed partial class Kunden(Datenbank datenbank) {
         using (var db = datenbank.Oeffnen()) {
             stand = db.Wert<string>("""
                 SELECT (SELECT COUNT(*) || '.' || COALESCE(MAX(eingegangen_um), 0) FROM meldungen WHERE diagnose IS NOT NULL)
-                    || '.' || (SELECT COUNT(*) || '.' || COALESCE(MAX(id), 0) FROM arbeitsplaetze)
+                    || '.' || (SELECT COUNT(*) || '.' || COALESCE(MAX(id), 0) || '.' || COUNT(stillgelegt_um) FROM arbeitsplaetze)
+                    || '.' || (SELECT COUNT(stillgelegt_um) FROM kunden)
                 """)!;
         }
         if (_auffaellige is not { } bekannt || bekannt.Stand != stand) {
-            _auffaellige = bekannt = new(stand, Computeruebersicht().Count(c => c.Daten.Auffaellig.Count > 0));
+            _auffaellige = bekannt = new(stand, Computeruebersicht().Count(c => !c.Stillgelegt && c.Daten.Auffaellig.Count > 0));
         }
         return bekannt.Zahl;
     }
@@ -375,21 +438,24 @@ public sealed partial class Kunden(Datenbank datenbank) {
     /// </summary>
     public Version? NeuesteVersion() {
         using var db = datenbank.Oeffnen();
-        return db.Zeilen("SELECT DISTINCT version FROM arbeitsplaetze WHERE version IS NOT NULL", z => Version.Parse(z.GetString(0))).Max();
+        return db.Zeilen("SELECT DISTINCT version FROM arbeitsplaetze WHERE version IS NOT NULL AND stillgelegt_um IS NULL", z => Version.Parse(z.GetString(0))).Max();
     }
 
     /// <summary>Die Angaben stammen aus der Kurzfassung der letzten Diagnose jedes Benutzers.</summary>
     private const string Computerspalten = """
         SELECT a.id, a.rechner, a.benutzer, a.angelegt_um, MAX(a.zuletzt_um, COALESCE(g.zuletzt_um, 0)) AS zuletzt_um, a.gesperrt,
-               m.eingegangen_um AS stand, m.kurz AS diagnose, a.geraet_id, a.version, k.id AS kunde_id, k.name AS kunde, COALESCE(g.gesperrt, 0) AS pc_gesperrt
+               m.eingegangen_um AS stand, m.kurz AS diagnose, a.geraet_id, a.version, k.id AS kunde_id, k.name AS kunde, COALESCE(g.gesperrt, 0) AS pc_gesperrt,
+               (a.stillgelegt_um IS NOT NULL OR g.stillgelegt_um IS NOT NULL) AS still, k.stillgelegt_um IS NOT NULL AS kunde_still
         FROM arbeitsplaetze a JOIN kunden k ON k.id = a.kunde_id LEFT JOIN geraete g ON g.id = a.geraet_id LEFT JOIN meldungen m ON m.id =
             (SELECT id FROM meldungen WHERE arbeitsplatz_id = a.id AND diagnose IS NOT NULL ORDER BY eingegangen_um DESC LIMIT 1)
         WHERE a.intern = 0
         """;
 
-    public List<Computer> Computer(long kunde) {
+    /// <param name="mitStillgelegten">Sonst nur PCs, die noch im Einsatz sind.</param>
+    public List<Computer> Computer(long kunde, bool mitStillgelegten = false) {
         using var db = datenbank.Oeffnen();
-        return db.Zeilen(Computerspalten + " AND a.kunde_id = $kunde ORDER BY a.rechner COLLATE NOCASE, a.benutzer COLLATE NOCASE", ComputerLesen, ("$kunde", kunde));
+        return db.Zeilen(Computerspalten + " AND a.kunde_id = $kunde" + (mitStillgelegten ? "" : " AND a.stillgelegt_um IS NULL AND g.stillgelegt_um IS NULL")
+            + " ORDER BY a.rechner COLLATE NOCASE, a.benutzer COLLATE NOCASE", ComputerLesen, ("$kunde", kunde));
     }
 
     private static Computer ComputerLesen(SqliteDataReader z) {
@@ -397,7 +463,9 @@ public sealed partial class Kunden(Datenbank datenbank) {
         return new Computer(z.GetInt64(0), z.Text("rechner"), z.Text("benutzer"), z.Zeit("angelegt_um"), z.Zeit("zuletzt_um"),
             z.GetInt64(5) != 0, z.ZeitOderNull("stand"), Werte(diagnose, DiagnoseSchluessel.Windows).FirstOrDefault(w => w.Name == "Ausgabe")?.Wert,
             Auffaelliges(diagnose), Laufwerke(diagnose), Fernwartung.Ziele(diagnose), z.IsDBNull(8) ? null : z.GetInt64(8),
-            Version.TryParse(z.TextOderNull("version"), out var version) ? version : null) { PcGesperrt = z.GetInt64(z.GetOrdinal("pc_gesperrt")) != 0 };
+            Version.TryParse(z.TextOderNull("version"), out var version) ? version : null) {
+            PcGesperrt = z.GetInt64(z.GetOrdinal("pc_gesperrt")) != 0, Stillgelegt = z.GetInt64(z.GetOrdinal("still")) != 0, KundeStillgelegt = z.GetInt64(z.GetOrdinal("kunde_still")) != 0,
+        };
     }
 
     /// <summary>Für die Suche: alle Stammdaten und Ansprechpartner, Telefonnummern in jeder Schreibweise.</summary>
@@ -414,7 +482,7 @@ public sealed partial class Kunden(Datenbank datenbank) {
         using var db = datenbank.Oeffnen();
         return [.. db.Zeilen("""
             SELECT k.id, k.name, a.rechner, a.benutzer FROM arbeitsplaetze a JOIN kunden k ON k.id = a.kunde_id
-            WHERE a.intern = 0 ORDER BY a.rechner COLLATE NOCASE, a.benutzer COLLATE NOCASE
+            WHERE a.intern = 0 AND a.stillgelegt_um IS NULL AND k.stillgelegt_um IS NULL ORDER BY a.rechner COLLATE NOCASE, a.benutzer COLLATE NOCASE
             """, z => (z.GetInt64(0), z.GetString(1), z.GetString(2), z.GetString(3)))
             .Where(c => Passt($"{c.Item3}\n{c.Item4}", suche)).Take(hoechstens)];
     }
@@ -457,5 +525,5 @@ public sealed partial class Kunden(Datenbank datenbank) {
     private static Kunde KundeLesen(SqliteDataReader z) => new(
         z.GetInt64(0), z.Text("name"), z.TextOderNull("ansage"), z.GetInt64(3) != 0,
         z.TextOderNull("ansprechpartner"), z.TextOderNull("telefon"), z.TextOderNull("notiz"), z.GetInt32(7), z.GetInt32(8), z.ZeitOderNull("zuletzt_um"),
-        z.TextOderNull("mail"), z.TextOderNull("anschrift")) { FremdId = z.TextOderNull("fremd_id"), Projekt = z.TextOderNull("projekt") };
+        z.TextOderNull("mail"), z.TextOderNull("anschrift")) { FremdId = z.TextOderNull("fremd_id"), Projekt = z.TextOderNull("projekt"), StillgelegtUm = z.ZeitOderNull("stillgelegt_um") };
 }

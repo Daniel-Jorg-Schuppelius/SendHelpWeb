@@ -84,12 +84,28 @@
     } else {
         <div class="karte rollbar">
             <table class="daten stapel">
-                <thead><tr><th scope="col">Benutzer</th><th scope="col">Computer</th><th scope="col">Zuletzt verbunden</th><th scope="col" class="zahl">Meldungen</th><th scope="col"><span class="nur-vorlesen">Aktionen</span></th></tr></thead>
+                <thead><tr><th scope="col">Benutzer</th><th scope="col">Ansprechpartner</th><th scope="col">Computer</th><th scope="col">Zuletzt verbunden</th><th scope="col" class="zahl">Meldungen</th><th scope="col"><span class="nur-vorlesen">Aktionen</span></th></tr></thead>
                 <tbody>
                     @foreach (var b in Model.Computer.GroupBy(c => c.Benutzer, StringComparer.OrdinalIgnoreCase).OrderBy(b => b.Key, StringComparer.OrdinalIgnoreCase)) {
                         var zu = b.All(c => c.Gesperrt || c.PcGesperrt);
                         <tr class="@(zu ? "gesperrt" : null)">
                             <th scope="row">@b.Key@if (zu) {<small><span class="marke">Gesperrt</span></small>}</th>
+                            <td data-name="Ansprechpartner">
+                                @{ var person = Model.Benutzerpersonen.GetValueOrDefault(b.Key); }
+                                @if (Model.Personen.Count == 0) {
+                                    <a class="leise" href="@Model.Kopf.Adresse("kontakte")">Erst Kontakt anlegen</a>
+                                } else {
+                                    <form method="post" asp-page-handler="BenutzerPerson" asp-route-id="@k.Id" class="reihe" data-sofort>
+                                        <input type="hidden" name="benutzer" value="@b.Key">
+                                        <select name="person" aria-label="Ansprechpartner hinter @b.Key">
+                                            <option value="">Niemand</option>
+                                            @foreach (var p in Model.Personen) {<option value="@p.Id" selected="@(p.Id == person?.Id)">@p.Name</option>}
+                                        </select>
+                                        <button>Zuordnen</button>
+                                    </form>
+                                    @if (person is not null && Ansicht.Telefonlink(person.Telefon) is { } nummer) {<small><a href="@nummer">@person.Telefon</a></small>}
+                                }
+                            </td>
                             <td data-name="Computer">@foreach (var c in b) {<a href="/computer/@c.Id">@c.Rechner</a>@(c.Gesperrt && !zu ? " (gesperrt)" : "")@(c == b.Last() ? "" : ", ")}</td>
                             <td data-name="Zuletzt verbunden">@Ansicht.Zeit(b.Max(c => c.ZuletztUm))</td>
                             <td data-name="Meldungen" class="zahl">@b.Sum(c => Model.Meldungszahl.GetValueOrDefault(c.Id))</td>
@@ -104,7 +120,7 @@
                 </tbody>
             </table>
         </div>
-        <p class="leise">Ein Benutzer ist ein Windows-Konto, das GetHelp gestartet hat. Derselbe Name an mehreren Computern steht hier in einer Zeile. Gesperrt kann er nichts mehr melden; seine Meldungen bleiben.</p>
+        <p class="leise">Ein Benutzer ist ein Windows-Konto, das GetHelp gestartet hat. Derselbe Name an mehreren Computern steht hier in einer Zeile. Gesperrt kann er nichts mehr melden; seine Meldungen bleiben. Mit einem Ansprechpartner aus „Kontakte“ verknüpft, stehen Name und Telefon auch in seinen Meldungen und an seinen Computern.</p>
     }
 } else if (Model.Reiter == "zeiten") {
     <section class="karte mb-5">

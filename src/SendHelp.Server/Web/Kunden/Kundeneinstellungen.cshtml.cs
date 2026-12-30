@@ -6,7 +6,7 @@ namespace SendHelp.Server.Web;
 
 /// <summary>Was man selten braucht: Kundencode, Anruf, Zugänge und Löschen.</summary>
 public sealed class KundeneinstellungenModel(
-    Kunden kunden, Kundencodes kundencodes, Geraete geraete, Arbeitsplaetze arbeitsplaetze, Meldungen meldungen, Termine termine, Inventar inventar, Aenderungen aenderungen) : PageModel {
+    Kunden kunden, Kundencodes kundencodes, Geraete geraete, Arbeitsplaetze arbeitsplaetze, Meldungen meldungen, Termine termine, Inventar inventar, Aenderungen aenderungen, Ansicht ansicht) : PageModel {
     public Kunde Kunde { get; private set; } = null!;
     public Kundenkopf Kopf { get; private set; } = null!;
     public IReadOnlyList<Computer> Computer { get; private set; } = [];
@@ -21,7 +21,7 @@ public sealed class KundeneinstellungenModel(
         if (kunden.Lesen(id) is not { } kunde) {
             return NotFound();
         }
-        (Kunde, Computer, Pcs, Codes) = (kunde, kunden.Computer(id), geraete.ZumKunden(id), kundencodes.Gueltige(id));
+        (Kunde, Computer, Pcs, Codes) = (kunde, kunden.Computer(id), [.. geraete.ZumKunden(id).Where(g => !g.Stillgelegt)], kundencodes.Gueltige(id));
         Andere = [.. kunden.Liste().Where(k => k.Id != id)];
         Kopf = Kundenkopf.Bauen(kunde, Kundenkopf.Einstellungen, kunden, meldungen, termine);
         return Page();
@@ -38,6 +38,17 @@ public sealed class KundeneinstellungenModel(
             Fehler = e.Message;
         }
         return OnGet(id);
+    }
+
+    /// <summary>Der Kunde wird nicht mehr betreut, soll aber mit allem Bisherigen stehen bleiben. Oder er kommt zurück.</summary>
+    public IActionResult OnPostStilllegen(long id, bool stilllegen) {
+        if (kunden.Lesen(id) is not { } kunde) {
+            return NotFound();
+        }
+        if (kunden.Stilllegen(id, stilllegen ? ansicht.Jetzt.UtcDateTime : null)) {
+            aenderungen.Von(User, stilllegen ? "Kunde stillgelegt" : "Kunde wieder aktiviert", kunde.Name);
+        }
+        return Zurueck(id, "stilllegen");
     }
 
     public IActionResult OnPostCodeBeenden(long id, long code) {
