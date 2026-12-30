@@ -60,7 +60,7 @@ public sealed class ComputerModel(Kunden kunden, Inventar inventar, Pcaktionen a
     /// <summary>Die gezeigte Liste für Excel: mit Semikolon und BOM, wie die Zeiten.</summary>
     public IActionResult OnGetCsv(string? art, long? kunde, string? suche) {
         OnGet(art, kunde, suche);
-        static string Feld(string? text) => text is null ? "" : '"' + text.ReplaceLineEndings(" ").Replace("\"", "\"\"", StringComparison.Ordinal) + '"';
+        static string Feld(string? text) => text is null ? "" : Zeiten.Feld(text.ReplaceLineEndings(" "));
         var csv = new StringBuilder("Kunde;Computer;Benutzer;Gesperrt;Windows;GetHelp;Zuletzt verbunden;Hinweise;Standort;Seriennummer;Garantie bis;Notiz\r\n");
         foreach (var c in Liste) {
             var inv = Inventar(c);

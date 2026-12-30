@@ -160,6 +160,18 @@ public sealed partial class VerwaltungRundTests : Webtest {
     private const long MeldungenModel_Niemand = SendHelp.Server.Web.MeldungenModel.Niemand;
 
     [Fact]
+    public async Task TexteDieWieFormelnBeginnenFuehrtExcelNichtAus() {
+        await Meldung();
+        Dienst<Meldungen>().SelbstAnlegen(1, null, Herkunft.Telefon, Dringlichkeit.Frage, "=1+1", null, betreuer: 1);
+        await Angemeldet();
+        Assert.Null(Dienst<Inventar>().Speichern(1, "PC-07", new Inventarangaben("@Empfang", "+49", null, "=HYPERLINK(\"x\")")));
+        var meldungen = Encoding.UTF8.GetString(await _browser.GetByteArrayAsync("/meldungen?handler=Csv&alle=true"));
+        Assert.Contains(";\"'=1+1\";", meldungen, StringComparison.Ordinal);
+        var computer = Encoding.UTF8.GetString(await _browser.GetByteArrayAsync("/computer?handler=Csv"));
+        Assert.Contains("\"'@Empfang\";\"'+49\";;\"'=HYPERLINK(\"\"x\"\")\"", computer, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task DieListeDerMeldungenFiltertNachDemTagDesEingangs() {
         await Meldung(); // Eingegangen am 11.01.2027.
         await Angemeldet();

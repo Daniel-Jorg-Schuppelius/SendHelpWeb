@@ -249,7 +249,7 @@ public sealed class Zeiten(Datenbank datenbank, TimeProvider uhr) {
     }
 
     /// <summary>Beginnt ein Text wie eine Formel, würde Excel ihn ausführen. Der Apostroph davor verhindert das.</summary>
-    private static string Feld(string text) =>
+    internal static string Feld(string text) =>
         $"\"{(text.Length > 0 && text[0] is '=' or '+' or '-' or '@' or '\t' or '\r' ? "'" : "")}{text.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
 
     public static string Dauer(int minuten) => string.Create(CultureInfo.InvariantCulture, $"{minuten / 60}:{minuten % 60:00} Std.");

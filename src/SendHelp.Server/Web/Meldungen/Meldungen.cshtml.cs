@@ -66,7 +66,7 @@ public sealed class MeldungenModel(Meldungen meldungen, Kunden kunden, Anmeldung
         if (OnGet(alle, kunde, gesucht, woche, status, dringlichkeit, zustaendig, von, bis) is NotFoundResult nichts) {
             return nichts;
         }
-        static string Feld(string? text) => text is null ? "" : '"' + text.ReplaceLineEndings(" ").Replace("\"", "\"\"", StringComparison.Ordinal) + '"';
+        static string Feld(string? text) => text is null ? "" : Zeiten.Feld(text.ReplaceLineEndings(" "));
         var csv = new System.Text.StringBuilder("Eingegangen;Kunde;Computer;Benutzer;Dringlichkeit;Stand;Stand seit;Zuständig;Minuten;Text;Notiz\r\n");
         foreach (var z in Liste) {
             var m = z.Meldung;
