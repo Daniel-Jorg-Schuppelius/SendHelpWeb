@@ -5,7 +5,9 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 namespace SendHelp.Server.Web;
 
 /// <summary>Korrigiert eine Meldung nachträglich: Dringlichkeit, bei selbst notierten auch Kunde und Computer. Und löscht sie einzeln.</summary>
-public sealed class MeldungAendernModel(Meldungen meldungen, Kunden kunden, Bestaetigung bestaetigung) : PageModel {
+public sealed class MeldungAendernModel(Meldungen meldungen, Kunden kunden, Anmeldung anmeldung, Aenderungen aenderungen, Bestaetigung bestaetigung) : PageModel {
+    public IReadOnlyList<Betreuerkonto> Betreuer { get; private set; } = [];
+    public long? Zustaendig { get; private set; }
     public MeldungEinzelheiten Einzelheiten { get; private set; } = null!;
     public IReadOnlyList<(Kunde Kunde, IReadOnlyList<Computer> Computer)> Kunden { get; private set; } = [];
     public string? Fehler { get; private set; }
@@ -21,6 +23,7 @@ public sealed class MeldungAendernModel(Meldungen meldungen, Kunden kunden, Best
             return NotFound();
         }
         Einzelheiten = e;
+        (Betreuer, Zustaendig) = (anmeldung.Liste(), meldungen.Zustaendig(id));
         if (Eigene) {
             Kunden = [.. kunden.Liste().Select(k => (k, (IReadOnlyList<Computer>)kunden.Computer(k.Id)))];
             Wo = Kunden.SelectMany(k => k.Computer).Any(c => c.Id == e.PlatzId) ? $"c{e.KundeId}-{e.PlatzId}" : $"k{e.KundeId}";
@@ -28,7 +31,7 @@ public sealed class MeldungAendernModel(Meldungen meldungen, Kunden kunden, Best
         return Page();
     }
 
-    public IActionResult OnPost(Guid id, Dringlichkeit? dringlichkeit, string? wo, string? text) {
+    public IActionResult OnPost(Guid id, Dringlichkeit? dringlichkeit, string? wo, string? text, long? zustaendig, bool mitZustaendig = false) {
         if (OnGet(id) is NotFoundResult nichts) {
             return nichts;
         }
@@ -54,6 +57,10 @@ public sealed class MeldungAendernModel(Meldungen meldungen, Kunden kunden, Best
         if (neu != Einzelheiten.Meldung.Dringlichkeit) {
             meldungen.DringlichkeitSetzen(id, neu);
         }
+        // Nur wenn das Feld auf der Seite stand: Sonst nähme ein Formular ohne es die Meldung allen weg.
+        if (mitZustaendig && zustaendig != Zustaendig) {
+            meldungen.ZustaendigSetzen(id, zustaendig);
+        }
         return RedirectToPage("/Meldungen/Meldung", new { id });
     }
 
@@ -65,6 +72,7 @@ public sealed class MeldungAendernModel(Meldungen meldungen, Kunden kunden, Best
             return Page();
         }
         meldungen.Loeschen(id);
+        aenderungen.Von(User, "Meldung gelöscht", $"{Einzelheiten.Meldung.Kunde}, eingegangen {Einzelheiten.Meldung.EingegangenUm:dd.MM.yyyy} UTC");
         return Redirect("/leitstand");
     }
 }

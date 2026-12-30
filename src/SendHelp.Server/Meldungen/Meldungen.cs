@@ -24,7 +24,11 @@ public sealed record OffeneKurz(Guid Id, bool Neu, bool Dringend, int Antwort);
 /// <param name="Minuten">Erfasste Zeit zu dieser Meldung.</param>
 /// <param name="Gefragt">Die letzte Nachricht ist eine Rückfrage, der Kunde ist dran.</param>
 public sealed record Listenzeile(
-    BetreuerMeldung Meldung, long KundeId, string? KundeTelefon, string Rechner, string Benutzer, IReadOnlyList<string> Auffaellig, string? Notiz, int Minuten, Herkunft? Herkunft, bool Gefragt);
+    BetreuerMeldung Meldung, long KundeId, string? KundeTelefon, string Rechner, string Benutzer, IReadOnlyList<string> Auffaellig, string? Notiz, int Minuten, Herkunft? Herkunft, bool Gefragt) {
+    /// <summary>Der Betreuer, der sich um die Meldung kümmert. Null, solange sie niemand übernommen hat.</summary>
+    public long? ZustaendigId { get; init; }
+    public string? Zustaendig { get; init; }
+}
 
 /// <summary>Speichert Meldungen und wacht über die Reihenfolge der Status.</summary>
 public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Grenzwerte grenzen) {
@@ -94,6 +98,7 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
             ("$per", nameof(Weg.Pc)), ("$stand", NaechsterStand(db)), ("$herkunft", herkunft.ToString()));
         // Nicht "Angekommen": Das zählte auf die Grenze, ab der Meldungen des Kunden abgewiesen werden.
         VerlaufSchreiben(db, id.ToString(), MeldungsStatus.Gesehen, Weg.Pc, betreuer);
+        db.Ausfuehren("UPDATE meldungen SET zustaendig_id = $wer WHERE id = $id", ("$id", id.ToString()), ("$wer", betreuer));
         tx.Commit();
         return id;
     }
@@ -261,7 +266,7 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
     /// <param name="suche">Alle Wörter müssen vorkommen, irgendwo in Text, Notiz, Hinweis, Nachrichten, Kunde, Rechner oder Benutzer.</param>
     /// <param name="zeitraum">Eingegangen ab Von und vor Bis, in UTC.</param>
     public List<Listenzeile> Liste(bool nurOffene, long? kunde = null, string? suche = null, (DateTime Von, DateTime Bis)? zeitraum = null, int hoechstens = JeAntwort,
-        Dringlichkeit? dringlichkeit = null, MeldungsStatus? status = null) {
+        Dringlichkeit? dringlichkeit = null, MeldungsStatus? status = null, long? zustaendig = null, bool ohneZustaendigen = false) {
         using var db = datenbank.Oeffnen();
         // Das LIKE von SQLite kennt bei Umlauten keine Groß- und Kleinschreibung.
         db.CreateFunction("passt", (string text, string gesucht) => Kunden.Passt(text, gesucht));
@@ -281,6 +286,8 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
         Wenn(dringlichkeit is not null, "m.dringlichkeit = $dringlichkeit");
         Wenn(status is not null, "m.status = $status");
         Wenn(zeitraum is not null, "m.eingegangen_um >= $von AND m.eingegangen_um < $bis");
+        Wenn(ohneZustaendigen, "m.zustaendig_id IS NULL");
+        Wenn(zustaendig is not null && !ohneZustaendigen, "m.zustaendig_id = $zustaendig");
         const string dringendesZuerst = """
             CASE WHEN antwort_um IS NOT NULL THEN 0 WHEN m.status = 'Rueckruf' AND m.rueckruf_um < $jetzt THEN 0
                  WHEN m.status = 'Angekommen' THEN CASE m.dringlichkeit WHEN 'Arbeitsunfaehig' THEN 0 ELSE 1 END ELSE 2 END,
@@ -293,7 +300,28 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
             ORDER BY {(nurOffene ? dringendesZuerst : "m.eingegangen_um DESC")} LIMIT $n
             """, ListenzeileLesen, ("$kunde", kunde), ("$suche", suche),
             ("$von", zeitraum?.Von.Millisekunden()), ("$bis", zeitraum?.Bis.Millisekunden()), ("$jetzt", Jetzt.Millisekunden()), ("$n", hoechstens),
-            ("$dringlichkeit", dringlichkeit?.ToString()), ("$status", status?.ToString()));
+            ("$dringlichkeit", dringlichkeit?.ToString()), ("$status", status?.ToString()), ("$zustaendig", zustaendig));
+    }
+
+    /// <summary>Was ein PC gemeldet hat, unter allen seinen Benutzern. Das Neueste zuerst.</summary>
+    public List<Listenzeile> VomComputer(long kunde, string rechner, int hoechstens) {
+        using var db = datenbank.Oeffnen();
+        return db.Zeilen(BetreuerSpalten + " WHERE k.id = $kunde AND a.intern = 0 AND a.rechner = $rechner COLLATE NOCASE ORDER BY m.eingegangen_um DESC LIMIT $n",
+            ListenzeileLesen, ("$kunde", kunde), ("$rechner", rechner), ("$n", hoechstens));
+    }
+
+    /// <summary>Wer sich um die Meldung kümmert. Der Kunde und die Empfänger erfahren davon nichts, deshalb ohne neuen Stand.</summary>
+    /// <param name="betreuer">Null nimmt sie wieder allen.</param>
+    /// <returns>Falsch, wenn es Meldung oder Betreuer nicht gibt.</returns>
+    public bool ZustaendigSetzen(Guid id, long? betreuer) {
+        using var db = datenbank.Oeffnen();
+        return db.Ausfuehren("UPDATE meldungen SET zustaendig_id = $wer WHERE id = $id AND ($wer IS NULL OR EXISTS (SELECT 1 FROM betreuer WHERE id = $wer))",
+            ("$id", id.ToString()), ("$wer", betreuer)) == 1;
+    }
+
+    public long? Zustaendig(Guid id) {
+        using var db = datenbank.Oeffnen();
+        return db.Zeilen("SELECT zustaendig_id FROM meldungen WHERE id = $id", z => z.IsDBNull(0) ? (long?)null : z.GetInt64(0), ("$id", id.ToString())).FirstOrDefault();
     }
 
     public int Anzahl(long kunde) {
@@ -450,6 +478,10 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
             ("$rueckruf", rueckrufUm?.Millisekunden()), ("$hinweis", string.IsNullOrWhiteSpace(hinweis) ? null : hinweis.Trim()),
             ("$stand", NaechsterStand(db)));
         VerlaufSchreiben(db, id, status, per, betreuer);
+        // Wer als Erster etwas tut, hat die Meldung. Am Telefon bestätigt niemand Bestimmtes.
+        if (betreuer is not null) {
+            db.Ausfuehren("UPDATE meldungen SET zustaendig_id = $wer WHERE id = $id AND zustaendig_id IS NULL", ("$id", id), ("$wer", betreuer));
+        }
         // Das Bild hilft nur beim Beheben. Danach braucht es niemand mehr.
         if (status == MeldungsStatus.Erledigt) {
             db.Ausfuehren("DELETE FROM screenshots WHERE meldung_id = $id", ("$id", id));
@@ -484,7 +516,8 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
                (SELECT COALESCE(SUM(minuten), 0) FROM zeiten z WHERE z.meldung_id = m.id) AS minuten,
                (SELECT group_concat(text, char(10) ORDER BY nr) FROM nachrichten n WHERE n.meldung_id = m.id AND n.vom_kunden = 1 AND n.angekommen_um IS NULL) AS antwort,
                (SELECT MAX(um) FROM nachrichten n WHERE n.meldung_id = m.id AND n.vom_kunden = 1 AND n.angekommen_um IS NULL) AS antwort_um,
-               COALESCE((SELECT vom_kunden = 0 FROM nachrichten n WHERE n.meldung_id = m.id ORDER BY nr DESC LIMIT 1), 0) AS gefragt
+               COALESCE((SELECT vom_kunden = 0 FROM nachrichten n WHERE n.meldung_id = m.id ORDER BY nr DESC LIMIT 1), 0) AS gefragt,
+               m.zustaendig_id, (SELECT name FROM betreuer b WHERE b.id = m.zustaendig_id) AS zustaendig
         FROM meldungen m JOIN arbeitsplaetze a ON a.id = m.arbeitsplatz_id JOIN kunden k ON k.id = a.kunde_id
         """;
 
@@ -511,7 +544,9 @@ public sealed partial class Meldungen(Datenbank datenbank, TimeProvider uhr, Gre
         var kurz = Fernwartung.DiagnoseLesen(z.TextOderNull("diagnose"));
         return new(BetreuerMeldungLesen(z, kurz), z.GetInt64(z.GetOrdinal("kunde_id")), z.TextOderNull("kunde_telefon"), z.Text("rechner"), z.Text("benutzer"),
             Kunden.Auffaelliges(kurz), z.TextOderNull("notiz"), z.GetInt32(z.GetOrdinal("minuten")), HerkunftLesen(z),
-            z.GetInt64(z.GetOrdinal("gefragt")) != 0);
+            z.GetInt64(z.GetOrdinal("gefragt")) != 0) {
+            ZustaendigId = z.IsDBNull(z.GetOrdinal("zustaendig_id")) ? null : z.GetInt64(z.GetOrdinal("zustaendig_id")), Zustaendig = z.TextOderNull("zustaendig"),
+        };
     }
 
     private static BetreuerMeldung Entfernt(Guid id, DateTime um) =>

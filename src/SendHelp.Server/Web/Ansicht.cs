@@ -258,7 +258,7 @@ public sealed class Ansicht(Servicezeiten zeiten, TimeProvider uhr) {
 
     public static string? Maillink(string? adresse) => Mailadresse.Gueltig(adresse) ? $"mailto:{Uri.EscapeDataString(adresse!).Replace("%40", "@", StringComparison.Ordinal)}" : null;
 
-    private DateTime Ortszeit(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(utc, _zone);
+    internal DateTime Ortszeit(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(utc, _zone);
 
     /// <summary>
     /// Der Browser führt nur das eine Skript von diesem Server aus und verbindet sich nur mit ihm. Geriete doch einmal

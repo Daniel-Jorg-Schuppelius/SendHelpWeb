@@ -3,9 +3,9 @@
 @{
     ViewData["Title"] = "Verwaltung";
     ViewData["Bereich"] = "verwaltung";
+    string? Wohin(string punkt) => punkt switch { "Empfänger" => "/empfaenger", "Anruf" => "/einstellungen#anruf", "E-Mail" => "/einstellungen#mail", _ => null };
 }
-<div class="kopf"><h1>Verwaltung</h1></div>
-<partial name="_Einmalig" model="Model.Neu" />
+<partial name="_Verwaltungskopf" model='"betrieb"' />
 @if (Model.Fehler is not null) {
     <p class="fehler" role="alert">@Model.Fehler</p>
 }
@@ -20,127 +20,46 @@
                 <li>
                     <div><b>@p.Name</b> <span class="marke @(p.Gut switch { true => "gut", false => "arbeitsunfaehig", _ => null })">@(p.Gut switch { true => "In Ordnung", false => "Prüfen", _ => "Unbekannt" })</span>
                         <small>@p.Text@(p.Um is { } um ? $", {Ansicht.Zeit(um)}" : "")</small></div>
-                    @if (p.Name == "Anruf" && Model.AnrufMoeglich || p.Name == "E-Mail" && Model.MailMoeglich) {
-                        <form method="post" asp-page-handler="Testen"><button name="art" value="@(p.Name == "Anruf" ? "anruf" : "mail")">Testen</button></form>
-                    }
+                    <div class="knoepfe">
+                        @if (p.Name == "Anruf" && Model.AnrufMoeglich || p.Name == "E-Mail" && Model.MailMoeglich) {
+                            <form method="post" asp-page-handler="Testen"><button name="art" value="@(p.Name == "Anruf" ? "anruf" : "mail")">Testen</button></form>
+                        }
+                        @if (Wohin(p.Name) is { } ziel) {
+                            <a class="knopf" href="@ziel">@(p.Text == "Nicht eingerichtet" ? "Einrichten" : "Ansehen")</a>
+                        }
+                    </div>
                 </li>
             }
         </ul>
-        <details>
-            <summary>Sicherung herunterladen</summary>
-            <form method="post" asp-page-handler="Sicherung" class="reihe">
-                <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
-                <button>Herunterladen</button>
-            </form>
-            <p class="leise">Die Datei ist die ganze Datenbank, geprüft und nicht verschlüsselt. Sie enthält auch die Geheimnisse der Betreuer und die Kennwörter für Anruf und E-Mail: Bewahr sie nur auf einem verschlüsselten Laufwerk auf. Die regelmäßige Sicherung ersetzt sie nicht; die läuft auf dem Server und meldet sich oben unter „Sicherung“.</p>
-        </details>
+        <p class="leise">Die Sicherung läuft auf dem Server, nicht von dieser Seite aus. Sie gilt als überfällig, wenn die letzte älter als 34 Stunden ist; dann schreibt der Dienst einmal am Tag eine E-Mail.</p>
     </section>
     <section class="karte">
-        <h2>Empfänger</h2>
-        @if (Model.Empfaenger.Count == 0) {
-            <p class="leer">Noch kein Empfänger eingerichtet.</p>
+        <h2>Bestand</h2>
+        <ul class="zeilen">
+            <li><div><b>Betreuer</b><small>@Model.Betreuer.Count angelegt, @Model.Betreuer.Count(b => b.Sitzungen > 0) gerade angemeldet</small></div><a class="knopf" href="/betreuer">Öffnen</a></li>
+            <li><div><b>Empfänger</b><small>@Model.Empfaenger.Count eingerichtet, @Model.Empfaenger.Count(Model.Verbunden) verbunden@(Model.Empfaenger.Count(e => e.Gesperrt) is > 0 and var g ? $", {g} gesperrt" : "")</small></div><a class="knopf" href="/empfaenger">Öffnen</a></li>
+            <li><div><b>Anbindungen</b><small>@(Model.Anbindungen.Count == 0 ? "Kein anderes Programm angebunden" : string.Join(", ", Model.Anbindungen.Select(a => a.Name)))</small></div><a class="knopf" href="/anbindungen">Öffnen</a></li>
+            <li><div><b>Kunden</b><small>@Model.Kunden angelegt</small></div><a class="knopf" href="/kunden">Öffnen</a></li>
+            <li><div><b>Computer</b><small>@Model.Computer angemeldet@(Model.Gesperrte > 0 ? $", {Model.Gesperrte} gesperrt" : "")</small></div><a class="knopf" href="/computer">Öffnen</a></li>
+        </ul>
+    </section>
+    <section class="karte">
+        <div class="kopf"><h2>Zuletzt geändert</h2><a class="rechts" href="/protokoll">Ganzes Protokoll</a></div>
+        @if (Model.Letzte.Count == 0) {
+            <p class="leer">Noch nichts festgehalten.</p>
         }
         <ul class="zeilen">
-            @foreach (var e in Model.Empfaenger) {
-                <li class="@(e.Gesperrt ? "gesperrt" : null)">
-                    <div><b>@e.Name</b> <span class="marke @(Model.Verbunden(e) ? "gut" : null)">@(e.Gesperrt ? "Gesperrt" : Model.Verbunden(e) ? "Verbunden" : "Nicht verbunden")</span>
-                        <small>@(e.ZuletztUm is { } um ? $"Zuletzt gemeldet {Ansicht.Zeit(um)}" : "Noch nie gemeldet")@(e.Betreuer is { } wer ? $", zählt für {wer}" : ", noch niemandem zugeordnet")</small></div>
-                    <div class="knoepfe">
-                        <form method="post" asp-page-handler="Sperren">
-                            <input type="hidden" name="name" value="@e.Name">
-                            <button name="sperren" value="@(e.Gesperrt ? "false" : "true")">@(e.Gesperrt ? "Freigeben" : "Sperren")</button>
-                        </form>
-                        <a class="knopf gefahr" href="/loeschen/empfaenger/@e.Id">Löschen</a>
-                    </div>
-                    @if (Model.Betreuer.Count > 1 || e.BetreuerId is null) {
-                        <form method="post" asp-page-handler="Zuordnen" class="reihe">
-                            <input type="hidden" name="id" value="@e.Id">
-                            <label>Zählt für
-                                <select name="betreuer">
-                                    <option value="">Niemanden</option>
-                                    @foreach (var b in Model.Betreuer) {
-                                        <option value="@b.Id" selected="@(b.Id == e.BetreuerId)">@b.Name</option>
-                                    }
-                                </select>
-                            </label>
-                            <button>Zuordnen</button>
-                        </form>
-                    }
-                    <details>
-                        <summary>Umbenennen oder Schlüssel erneuern</summary>
-                        <form method="post" asp-page-handler="EmpfaengerName" class="reihe">
-                            <input type="hidden" name="id" value="@e.Id">
-                            <label class="breit">Name <input name="name" value="@e.Name" maxlength="@Grenzen.Name" required></label>
-                            <button>Umbenennen</button>
-                        </form>
-                        <form method="post" asp-page-handler="EmpfaengerSchluessel" class="reihe">
-                            <input type="hidden" name="id" value="@e.Id">
-                            <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
-                            <button>Schlüssel erneuern</button>
-                        </form>
-                        <p class="leise">Der bisherige Schlüssel gilt danach sofort nicht mehr.</p>
-                    </details>
-                </li>
+            @foreach (var a in Model.Letzte) {
+                <li><div><b>@a.Was</b><small>@a.Ziel</small></div><small>@(a.Betreuer ?? "Unbekannt"), @Ansicht.Zeit(a.Um)</small></li>
             }
         </ul>
-        <h3>Empfänger einrichten</h3>
-        <form method="post" asp-page-handler="Empfaenger" class="reihe">
-            <label class="breit">Name <input name="name" maxlength="@Grenzen.Name" placeholder="Büro" required></label>
-            <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
-            <button>Einrichten</button>
-        </form>
-        <p class="leise">Ein Empfänger kann dauerhaft alle Meldungen lesen. Deshalb fragt die Seite nach dem Einmalcode aus deiner Authenticator-App.</p>
     </section>
     <section class="karte">
-        <h2>Anbindungen</h2>
-        @if (Model.Anbindungen.Count == 0) {
-            <p class="leer">Noch kein anderes Programm angebunden.</p>
-        }
-        <ul class="zeilen">
-            @foreach (var a in Model.Anbindungen) {
-                <li class="@(a.Gesperrt ? "gesperrt" : null)">
-                    <div><b>@a.Name</b> @if (a.Gesperrt) {<span class="marke">Gesperrt</span>}
-                        <small>@(a.ZuletztUm is { } um ? $"Zuletzt abgeholt {Ansicht.Zeit(um)}" : "Hat noch nie abgeholt")</small></div>
-                    <div class="knoepfe">
-                        <form method="post" asp-page-handler="AnbindungSperren">
-                            <input type="hidden" name="id" value="@a.Id">
-                            <button name="sperren" value="@(a.Gesperrt ? "false" : "true")">@(a.Gesperrt ? "Freigeben" : "Sperren")</button>
-                        </form>
-                        <a class="knopf gefahr" href="/loeschen/anbindung/@a.Id">Löschen</a>
-                    </div>
-                    <details>
-                        <summary>Umbenennen oder Schlüssel erneuern</summary>
-                        <form method="post" asp-page-handler="AnbindungName" class="reihe">
-                            <input type="hidden" name="id" value="@a.Id">
-                            <label class="breit">Name <input name="name" value="@a.Name" maxlength="@Grenzen.Name" required></label>
-                            <button>Umbenennen</button>
-                        </form>
-                        <form method="post" asp-page-handler="AnbindungSchluessel" class="reihe">
-                            <input type="hidden" name="id" value="@a.Id">
-                            <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
-                            <button>Schlüssel erneuern</button>
-                        </form>
-                        <p class="leise">Der bisherige Schlüssel gilt danach sofort nicht mehr. Was die Anbindung schon abgeholt und mitgebracht hat, bleibt.</p>
-                    </details>
-                </li>
-            }
-        </ul>
-        <h3>Programm anbinden</h3>
-        <form method="post" asp-page-handler="Anbindung" class="reihe">
-            <label class="breit">Name <input name="name" maxlength="@Grenzen.Name" placeholder="workDiary" required></label>
+        <h2>Sicherung herunterladen</h2>
+        <form method="post" asp-page-handler="Sicherung" class="reihe">
             <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
-            <button>Anbinden</button>
+            <button>Herunterladen</button>
         </form>
-        <p class="leise">Ein angebundenes Programm holt Zeiten, Kunden, Betreuer, Verweise auf Meldungen und Termine mit Titel und Notiz ab. Es schreibt Stammdaten der Kunden zurück und bringt eigene Termine mit. Text, Notiz, Diagnose, Gespräch und Bild einer Meldung bekommt es nie.</p>
-    </section>
-    <section class="karte">
-        <h2>Einstellungen und Protokoll</h2>
-        <ul class="zeilen">
-            <li><div><b>Betreuer</b><small>Zugänge zur Webübersicht anlegen, ändern, zurücksetzen und löschen</small></div><a class="knopf" href="/betreuer">Öffnen</a></li>
-            <li><div><b>Einstellungen</b><small>Anruf, E-Mail, Löschfristen, Grenzwerte und Adresse</small></div><a class="knopf" href="/einstellungen">Öffnen</a></li>
-            <li><div><b>Servicezeiten</b><small>Wann du da bist, Feiertage und Urlaub</small></div><a class="knopf" href="/servicezeiten">Öffnen</a></li>
-            <li><div><b>Textbausteine</b><small>Antworten und Lösungen, die du oft brauchst</small></div><a class="knopf" href="/bausteine">Öffnen</a></li>
-            <li><div><b>Zugriffe</b><small>Von welchen Adressen der Dienst aufgerufen wurde</small></div><a class="knopf" href="/zugriffe">Öffnen</a></li>
-        </ul>
+        <p class="leise">Die Datei ist die ganze Datenbank, geprüft und nicht verschlüsselt. Sie enthält auch die Geheimnisse der Betreuer und die Kennwörter für Anruf und E-Mail: Bewahr sie nur auf einem verschlüsselten Laufwerk auf. Die regelmäßige Sicherung ersetzt sie nicht; die läuft auf dem Server und meldet sich oben unter „Sicherung“.</p>
     </section>
 </div>

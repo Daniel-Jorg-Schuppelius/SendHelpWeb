@@ -305,17 +305,17 @@ public sealed class AnbindungTests : Webtest {
     public async Task AnbindungenEntstehenInDerVerwaltungNurMitEinmalcode() {
         await Angemeldet();
         _dienst.Uhr.Jetzt += TimeSpan.FromMinutes(1); // Der Code von der Anmeldung gilt nicht noch einmal.
-        var ohne = WebUtility.HtmlDecode(await (await Absenden(_browser, "/verwaltung", "/verwaltung?handler=Anbindung", ("name", "workDiary"), ("code", "000000"))).Content.ReadAsStringAsync());
+        var ohne = WebUtility.HtmlDecode(await (await Absenden(_browser, "/anbindungen", "/anbindungen?handler=Anbindung", ("name", "workDiary"), ("code", "000000"))).Content.ReadAsStringAsync());
         Assert.Contains("Einmalcode stimmt nicht", ohne, StringComparison.Ordinal);
         Assert.Empty(Dienst<Anbindungen>().Liste());
 
-        var seite = WebUtility.HtmlDecode(await (await Absenden(_browser, "/verwaltung", "/verwaltung?handler=Anbindung", ("name", "workDiary"), ("code", Code()))).Content.ReadAsStringAsync());
+        var seite = WebUtility.HtmlDecode(await (await Absenden(_browser, "/anbindungen", "/anbindungen?handler=Anbindung", ("name", "workDiary"), ("code", Code()))).Content.ReadAsStringAsync());
         var schluessel = System.Text.RegularExpressions.Regex.Match(seite, "[0-9a-f]{64}").Value;
         using var plugin = _dienst.MitSchluessel(schluessel);
         Assert.Equal(HttpStatusCode.OK, (await plugin.GetAsync($"{Weg}/zeiten")).StatusCode);
-        Assert.Contains("Zuletzt abgeholt", WebUtility.HtmlDecode(await _browser.GetStringAsync("/verwaltung")), StringComparison.Ordinal);
+        Assert.Contains("Zuletzt abgeholt", WebUtility.HtmlDecode(await _browser.GetStringAsync("/anbindungen")), StringComparison.Ordinal);
 
-        await Absenden(_browser, "/verwaltung", "/verwaltung?handler=AnbindungSperren", ("id", "1"), ("sperren", "true"));
+        await Absenden(_browser, "/anbindungen", "/anbindungen?handler=AnbindungSperren", ("id", "1"), ("sperren", "true"));
         Assert.Equal(HttpStatusCode.Unauthorized, (await plugin.GetAsync($"{Weg}/zeiten")).StatusCode);
         _dienst.Uhr.Jetzt += TimeSpan.FromMinutes(1);
         await Absenden(_browser, "/loeschen/anbindung/1", "/loeschen/anbindung/1", ("name", "workDiary"), ("code", Code()));

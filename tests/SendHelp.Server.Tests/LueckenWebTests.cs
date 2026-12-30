@@ -97,19 +97,19 @@ public sealed partial class LueckenWebTests : Webtest {
         var altAnbindung = Dienst<Anbindungen>().Anlegen("workDiary");
         await Angemeldet();
 
-        Assert.Contains("gibt es schon", await Text(await Absenden(_browser, "/verwaltung", "/verwaltung?handler=EmpfaengerName", ("id", "1"), ("name", "Werkstatt"))), StringComparison.Ordinal);
-        Assert.Equal(HttpStatusCode.Redirect, (await Absenden(_browser, "/verwaltung", "/verwaltung?handler=EmpfaengerName", ("id", "1"), ("name", " Empfang "))).StatusCode);
+        Assert.Contains("gibt es schon", await Text(await Absenden(_browser, "/empfaenger", "/empfaenger?handler=EmpfaengerName", ("id", "1"), ("name", "Werkstatt"))), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Redirect, (await Absenden(_browser, "/empfaenger", "/empfaenger?handler=EmpfaengerName", ("id", "1"), ("name", " Empfang "))).StatusCode);
         Assert.Equal(["Empfang", "Werkstatt"], _dienst.Empfaengerzugaenge.Liste().Select(e => e.Name));
-        Assert.Equal(HttpStatusCode.Redirect, (await Absenden(_browser, "/verwaltung", "/verwaltung?handler=AnbindungName", ("id", "1"), ("name", "Zeiterfassung"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await Absenden(_browser, "/anbindungen", "/anbindungen?handler=AnbindungName", ("id", "1"), ("name", "Zeiterfassung"))).StatusCode);
         Assert.Equal("Zeiterfassung", Dienst<Anbindungen>().Liste().Single().Name);
 
-        Assert.Contains("Einmalcode stimmt nicht", await Text(await Absenden(_browser, "/verwaltung", "/verwaltung?handler=EmpfaengerSchluessel", ("id", "1"), ("code", "000000"))), StringComparison.Ordinal);
+        Assert.Contains("Einmalcode stimmt nicht", await Text(await Absenden(_browser, "/empfaenger", "/empfaenger?handler=EmpfaengerSchluessel", ("id", "1"), ("code", "000000"))), StringComparison.Ordinal);
         Assert.NotNull(_dienst.Empfaengerzugaenge.MeldetSich(alt));
-        var neu = Gezeigt().Match(await Text(await Absenden(_browser, "/verwaltung", "/verwaltung?handler=EmpfaengerSchluessel", ("id", "1"), ("code", NeuerCode())))).Groups[1].Value;
+        var neu = Gezeigt().Match(await Text(await Absenden(_browser, "/empfaenger", "/empfaenger?handler=EmpfaengerSchluessel", ("id", "1"), ("code", NeuerCode())))).Groups[1].Value;
         Assert.Null(_dienst.Empfaengerzugaenge.MeldetSich(alt));
         Assert.Equal(1, _dienst.Empfaengerzugaenge.MeldetSich(neu)?.Id);
 
-        var neuAnbindung = Gezeigt().Match(await Text(await Absenden(_browser, "/verwaltung", "/verwaltung?handler=AnbindungSchluessel", ("id", "1"), ("code", NeuerCode())))).Groups[1].Value;
+        var neuAnbindung = Gezeigt().Match(await Text(await Absenden(_browser, "/anbindungen", "/anbindungen?handler=AnbindungSchluessel", ("id", "1"), ("code", NeuerCode())))).Groups[1].Value;
         Assert.Null(Dienst<Anbindungen>().MeldetSich(altAnbindung));
         Assert.Equal(1, Dienst<Anbindungen>().MeldetSich(neuAnbindung));
     }

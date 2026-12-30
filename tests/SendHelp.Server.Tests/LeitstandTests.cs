@@ -181,10 +181,10 @@ public sealed partial class LeitstandTests : Webtest {
         Assert.Null(Dienst<Meldungen>().Einzelheiten(zweite.Id)!.Verlauf[^1].Betreuer);
 
         await Angemeldet();
-        Assert.Contains("noch niemandem zugeordnet", await Text("/verwaltung"), StringComparison.Ordinal);
-        await Absenden(_browser, "/verwaltung", "/verwaltung?handler=Zuordnen", ("id", "2"), ("betreuer", "1"));
+        Assert.Contains("Noch niemandem zugeordnet", await Text("/empfaenger"), StringComparison.Ordinal);
+        await Absenden(_browser, "/empfaenger", "/empfaenger?handler=Zuordnen", ("id", "2"), ("betreuer", "1"));
         Assert.All(zugaenge.Liste(), e => Assert.Equal("Daniel", e.Betreuer));
-        await Absenden(_browser, "/verwaltung", "/verwaltung?handler=Zuordnen", ("id", "2"), ("betreuer", "99")); // Den gibt es nicht.
+        await Absenden(_browser, "/empfaenger", "/empfaenger?handler=Zuordnen", ("id", "2"), ("betreuer", "99")); // Den gibt es nicht.
         Assert.All(zugaenge.Liste(), e => Assert.Equal("Daniel", e.Betreuer));
         (await lager.Setzen(zweite.Id, MeldungsStatus.Erledigt)).EnsureSuccessStatusCode();
         Assert.Equal("Daniel", Dienst<Meldungen>().Einzelheiten(zweite.Id)!.Verlauf[^1].Betreuer);

@@ -4,43 +4,66 @@
     ViewData["Title"] = "Betreuer";
     ViewData["Bereich"] = "verwaltung";
 }
-<div class="kopf"><h1>Betreuer</h1><a class="knopf rechts" href="/verwaltung">Zur Verwaltung</a></div>
+<partial name="_Verwaltungskopf" model='"betreuer"' />
 <partial name="_Einmalig" model="Model.Neu" />
 @if (Model.Fehler is not null) {
     <p class="fehler" role="alert">@Model.Fehler</p>
 }
-<div class="nebeneinander">
-    <section class="karte">
-        <h2>Zugänge</h2>
-        <ul class="zeilen">
-            @foreach (var b in Model.Liste) {
-                <li>
-                    <form method="post" asp-page-handler="Speichern" class="reihe">
-                        <input type="hidden" name="id" value="@b.Id">
-                        <label>Name@(b.Id == Model.Ich ? " (du)" : "") <input name="name" value="@b.Name" maxlength="@Grenzen.Name" required></label>
-                        <label class="breit">E-Mail-Adresse in workDiary <input type="email" name="mail" value="@b.Mail" maxlength="@Grenzen.Mail"></label>
-                        <button>Speichern</button>
-                    </form>
-                    <form method="post" asp-page-handler="Zuruecksetzen" class="reihe">
-                        <input type="hidden" name="id" value="@b.Id">
-                        <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required aria-label="Dein Einmalcode, um den Zugang von @b.Name zurückzusetzen"></label>
-                        <button>Zugang zurücksetzen</button>
-                        @if (b.Id != Model.Ich) {
-                            <a class="knopf gefahr" href="/loeschen/betreuer/@b.Id">Löschen</a>
-                        }
-                    </form>
-                </li>
-            }
-        </ul>
-        <p class="leise">Zeiten, Uhr, Termine und Verlauf gehören dem Betreuer, der angemeldet ist. Unter der E-Mail-Adresse landen seine Zeiten in workDiary. „Zugang zurücksetzen“ vergibt ein neues Kennwort und ein neues Geheimnis und beendet alle Sitzungen des Betreuers, etwa nach einem verlorenen Handy. Dich selbst kannst du nicht löschen.</p>
-    </section>
-    <section class="karte">
-        <h2>Betreuer anlegen</h2>
-        <form method="post" asp-page-handler="Anlegen" class="reihe">
-            <label class="breit">Name <input name="name" value="@Model.Name" maxlength="@Grenzen.Name" required></label>
+<div class="kopf">
+    <p>Zugänge zur Webübersicht. Ein Betreuer sieht alle Meldungen aller Kunden.</p>
+    <details class="menue rechts" open="@(Model.Name is not null)">
+        <summary class="knopf haupt">Betreuer anlegen</summary>
+        <form method="post" asp-page-handler="Anlegen" class="flaeche formular">
+            <label>Name <input name="name" value="@Model.Name" maxlength="@Grenzen.Name" required></label>
             <label>Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></label>
-            <button>Anlegen</button>
+            <button class="haupt">Anlegen</button>
+            <p class="leise">Kennwort und Geheimnis des neuen Betreuers erscheinen danach genau einmal: gib sie ihm auf sicherem Weg weiter.</p>
         </form>
-        <p class="leise">Ein Betreuer sieht alle Meldungen aller Kunden. Deshalb fragt die Seite nach dem Einmalcode aus deiner Authenticator-App. Kennwort und Geheimnis des neuen Betreuers erscheinen danach genau einmal: gib sie ihm auf sicherem Weg weiter.</p>
-    </section>
+    </details>
 </div>
+<div class="karte tabelle">
+    <table class="daten stapel">
+        <thead><tr><th scope="col">Betreuer</th><th scope="col">E-Mail-Adresse</th><th scope="col">Zuletzt angemeldet</th><th scope="col">Empfänger</th><th scope="col"><span class="nur-vorlesen">Aktionen</span></th></tr></thead>
+        <tbody>
+            @foreach (var b in Model.Liste) {
+                <tr>
+                    <th scope="row">@b.Name@if (b.Id == Model.Ich) {<small>Das bist du</small>}</th>
+                    <td data-name="E-Mail-Adresse">@if (b.Mail is not null) {@b.Mail} else {<span class="leise">Fehlt</span>}</td>
+                    <td data-name="Zuletzt angemeldet">@(b.AngemeldetUm is { } um ? Ansicht.Zeit(um) : "Noch nie")
+                        @if (b.Sitzungen > 0) {<small><span class="marke gut">@(b.Sitzungen == 1 ? "Angemeldet" : $"{b.Sitzungen}-mal angemeldet")</span></small>}</td>
+                    <td data-name="Empfänger">@if (b.Empfaenger is not null) {@b.Empfaenger} else {<span class="leise">Keiner</span>}</td>
+                    <td class="knopfzelle">
+                        <div class="knoepfe">
+                            @if (b.Sitzungen > 0 && b.Id != Model.Ich) {
+                                <form method="post" asp-page-handler="Abmelden"><button name="id" value="@b.Id" title="Beendet alle Sitzungen von @b.Name. Kennwort und Geheimnis bleiben.">Abmelden</button></form>
+                            }
+                            <details class="menue rechts">
+                                <summary class="knopf">Bearbeiten</summary>
+                                <div class="flaeche formular">
+                                    <form method="post" asp-page-handler="Speichern" class="formular">
+                                        <input type="hidden" name="id" value="@b.Id">
+                                        <label>Name <input name="name" value="@b.Name" maxlength="@Grenzen.Name" required></label>
+                                        <label>E-Mail-Adresse in workDiary <input type="email" name="mail" value="@b.Mail" maxlength="@Grenzen.Mail"></label>
+                                        <button>Speichern</button>
+                                    </form>
+                                    <form method="post" asp-page-handler="Zuruecksetzen" class="reihe">
+                                        <input type="hidden" name="id" value="@b.Id">
+                                        <label class="breit">Einmalcode <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required aria-label="Dein Einmalcode, um den Zugang von @b.Name zurückzusetzen"></label>
+                                        <button>Zugang zurücksetzen</button>
+                                    </form>
+                                    <p class="leise">Vergibt ein neues Kennwort und ein neues Geheimnis und beendet alle Sitzungen, etwa nach einem verlorenen Handy.</p>
+                                    @if (b.Id != Model.Ich) {
+                                        <a class="knopf gefahr" href="/loeschen/betreuer/@b.Id">Löschen</a>
+                                    } else {
+                                        <a class="knopf" href="/profil">Mein Zugang</a>
+                                    }
+                                </div>
+                            </details>
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+<p class="leise">Zeiten, Uhr, Termine und Verlauf gehören dem Betreuer, der angemeldet ist. Unter der E-Mail-Adresse landen seine Zeiten in workDiary. Dich selbst kannst du nicht löschen.</p>

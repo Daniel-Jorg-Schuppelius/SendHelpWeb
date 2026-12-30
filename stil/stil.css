@@ -102,6 +102,15 @@
     .filter p, .filter .suche { @apply my-0; }
     .filter select { @apply mt-0 w-auto max-w-72; }
     .filter .suche { @apply ml-auto max-w-md flex-[1_1_16rem]; }
+    .filter label { @apply flex items-center gap-2 font-normal text-leise; }
+    .filter .reihe input:is([type=date], [type=search]) { @apply mt-0 w-auto; }
+    .filter .reihe input[type=search] { @apply w-72 max-w-full; }
+    .aktenkopf:not(:has(.blattreiter)) { @apply pb-5; }
+    .sammelleiste { @apply mt-4 gap-x-2; }
+    .sammelleiste p { @apply mr-2 text-leise; }
+    .kuerzel.wahl { @apply cursor-pointer; }
+    .kuerzel.wahl input, td.wahl input { @apply m-0 size-4; }
+    td.wahl { @apply w-8; }
     .reiter, .umschalter { @apply flex flex-wrap rounded-lg bg-matt p-1; }
     .reiter a, .umschalter a { @apply inline-flex items-center justify-center gap-2 rounded-md px-3 py-1 font-semibold text-leise hover:text-tinte hover:no-underline; }
     .reiter a span, .umschalter a span { @apply text-xs/5 font-semibold text-leise tabular-nums; }
@@ -167,6 +176,12 @@
     main .kartenfuss { @apply my-0 border-t border-linie px-5 py-3; }
     .karte.rollbar { @apply relative overflow-x-auto p-0; }
     .karte.rollbar > p { @apply mx-5 my-4; }
+    /* Wie .rollbar, aber ohne abzuschneiden: Hier klappen Menüs über den Rand der Tabelle hinaus. */
+    .karte.tabelle { @apply p-0; }
+    .karte.tabelle .knoepfe { @apply justify-end; }
+    .knopfzelle .menue > .flaeche { @apply w-[24rem] max-w-[86vw] p-4 text-left whitespace-normal; }
+    .knopfzelle .menue > .flaeche :is(.knopf, button) { @apply ml-0; }
+    .knopfzelle .knoepfe > form > button { @apply ml-0; }
     .karte.flaeche { @apply overflow-hidden p-0; }
     .rollbar-innen { @apply overflow-x-auto; }
     .formular { @apply grid justify-items-start gap-4; }

@@ -8,12 +8,16 @@
 <div class="kopf">
     <h1>Meldungen</h1>
     <partial name="_Umschalter" model='"alle"' />
+    <a class="knopf rechts" href="@Model.Adresse(Model.Status, Model.Alle, "Csv")" title="Die gezeigten Meldungen als Datei für Excel, mit ihrem Text">CSV</a>
 </div>
+@if (Model.Hinweis is not null) {
+    <p class="gespeichert" role="status">@Model.Hinweis</p>
+}
 <div class="filter">
     @if (!Model.Gesucht) {
         <nav class="reiter" aria-label="Stand">
             @foreach (var (name, status, alle) in new (string, MeldungsStatus?, bool)[] { ("Alle", null, true), ("Offen", null, false), ("Neu", MeldungsStatus.Angekommen, false), ("In Arbeit", MeldungsStatus.Gesehen, false), ("Rückruf", MeldungsStatus.Rueckruf, false), ("Erledigt", MeldungsStatus.Erledigt, false) }) {
-                <a asp-page="/Meldungen/Meldungen" asp-route-kunde="@Model.Kunde?.Id" asp-route-dringlichkeit="@Model.Dringlichkeit" asp-route-woche="@woche" asp-route-status="@status" asp-route-alle="@(alle ? "true" : null)"
+                <a href="@Model.Adresse(status, alle)"
                    aria-current="@(Model.Status == status && Model.Alle == alle ? "page" : null)">@name</a>
             }
         </nav>
@@ -31,6 +35,17 @@
             <option value="">Jede Dringlichkeit</option>
             @foreach (var d in Enum.GetValues<Dringlichkeit>()) {<option value="@d" selected="@(d == Model.Dringlichkeit)">@Ansicht.Dringlichkeitstext(d)</option>}
         </select>
+        @if (Model.Betreuer.Count > 1) {
+            <select name="zustaendig" aria-label="Zuständig">
+                <option value="">Alle Betreuer</option>
+                @foreach (var b in Model.Betreuer) {<option value="@b.Id" selected="@(b.Id == Model.Zustaendig)">@b.Name</option>}
+                <option value="@MeldungenModel.Niemand" selected="@(Model.Zustaendig == MeldungenModel.Niemand)">Noch niemand</option>
+            </select>
+        }
+        @if (woche is null) {
+            <label class="nebenbei">ab <input type="date" name="von" value="@(Model.Von is { } v ? Zeiten.Tagestext(v) : null)" aria-label="Eingegangen ab"></label>
+            <label class="nebenbei">bis <input type="date" name="bis" value="@(Model.Bis is { } b ? Zeiten.Tagestext(b) : null)" aria-label="Eingegangen bis"></label>
+        }
         <button>Anzeigen</button>
     </form>
     <form method="post" class="suche" role="search">
@@ -52,9 +67,23 @@
 } else if (Model.Liste.Count == 0) {
     <p class="leer">@(Model.Gefiltert || Model.Status is not null ? "Dazu gibt es keine Meldungen." : Model.Alle ? "Noch keine Meldungen." : "Nichts offen.")</p>
 }
+<form method="post" id="sammel" asp-page-handler="Sammel">
+    <input type="hidden" name="zurueck" value="@Model.Adresse(Model.Status, Model.Alle)">
+</form>
 <div id="liste" data-live class="karte flaeche" hidden="@(Model.Liste.Count == 0)">
-    <partial name="_Meldungsliste" model="Model.Liste" />
+    <partial name="_Meldungsliste" model="Model.Liste" view-data='new ViewDataDictionary(ViewData) { ["Auswahl"] = true }' />
 </div>
+@if (Model.Liste.Count > 0) {
+    <div class="filter sammelleiste">
+        <p>Mit den Ausgewählten:</p>
+        <button form="sammel" name="aktion" value="erledigen" title="Ohne Notiz und ohne Hinweis an den Kunden. Zeit trägst du in der Meldung nach.">Erledigen</button>
+        <select form="sammel" name="betreuer" aria-label="Zuweisen an">
+            @foreach (var b in Model.Betreuer) {<option value="@b.Id" selected="@(b.Id == User.Betreuer())">@b.Name</option>}
+            <option value="@MeldungenModel.Niemand">Niemand</option>
+        </select>
+        <button form="sammel" name="aktion" value="zuweisen">Zuweisen</button>
+    </div>
+}
 @if (Model.Liste.Count == Meldungen.JeAntwort) {
     <p class="leise">Gezeigt werden höchstens @Meldungen.JeAntwort Meldungen. Ältere findest du über die Suche.</p>
 }

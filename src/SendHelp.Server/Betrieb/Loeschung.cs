@@ -95,6 +95,8 @@ public sealed class Loeschung(Datenbank datenbank, Loeschfristen fristen, Zugrif
                 DELETE FROM geraete WHERE zuletzt_um <= $platz
                     AND NOT EXISTS (SELECT 1 FROM arbeitsplaetze a WHERE a.geraet_id = geraete.id)
                 """, Vor("$platz", fristen.Arbeitsplatz));
+            Inventar.Aufraeumen(db);
+            Aenderungen.Aufraeumen(db, jetzt);
             db.Ausfuehren("DELETE FROM codes WHERE gueltig_bis <= $jetzt", ("$jetzt", jetzt.Millisekunden()));
             db.Ausfuehren("DELETE FROM entfernt WHERE um <= $entfernt", Vor("$entfernt", EntferntMerken));
             db.Ausfuehren("DELETE FROM zeiten_entfernt WHERE um <= $entfernt", Vor("$entfernt", Zeiten.EntferntMerken));

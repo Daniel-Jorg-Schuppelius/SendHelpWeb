@@ -345,6 +345,31 @@ public sealed class Datenbank {
         );
         CREATE INDEX fremdtermine_beginn ON fremdtermine(beginn);
         """,
+        // Verwaltung: wer für eine Meldung zuständig ist, wann sich ein Betreuer zuletzt angemeldet hat, Angaben zum PC, die
+        // nicht von ihm selbst kommen, und ein Protokoll dessen, was Betreuer sperren, löschen, umhängen und einstellen.
+        // Das Inventar hängt am Namen des PCs beim Kunden: So gilt es für alle seine Benutzer, auch für die aus der Zeit vor den PC-Schlüsseln.
+        """
+        ALTER TABLE betreuer ADD COLUMN angemeldet_um INTEGER;
+        ALTER TABLE meldungen ADD COLUMN zustaendig_id INTEGER REFERENCES betreuer(id) ON DELETE SET NULL;
+        CREATE INDEX meldungen_zustaendig ON meldungen(zustaendig_id) WHERE zustaendig_id IS NOT NULL;
+        CREATE TABLE inventar (
+            kunde_id INTEGER NOT NULL REFERENCES kunden(id) ON DELETE CASCADE,
+            rechner TEXT NOT NULL COLLATE NOCASE,
+            standort TEXT,
+            seriennummer TEXT,
+            garantie_bis TEXT,
+            notiz TEXT,
+            PRIMARY KEY (kunde_id, rechner)
+        );
+        CREATE TABLE aenderungen (
+            id INTEGER PRIMARY KEY,
+            um INTEGER NOT NULL,
+            betreuer TEXT,
+            was TEXT NOT NULL,
+            ziel TEXT
+        );
+        CREATE INDEX aenderungen_um ON aenderungen(um);
+        """,
     ];
 
     private readonly string _verbindung;

@@ -7,7 +7,7 @@ namespace SendHelp.Server.Web;
 /// <summary>Was sonst nur in der Einstellungsdatei stünde: Anruf, E-Mail, Löschfristen, Grenzwerte und die eigene Adresse.</summary>
 public sealed class EinstellungenModel(
     Betriebseinstellungen speicher, Anrufeinstellungen anruf, Maileinstellungen mail, Loeschfristen fristen, Grenzwerte grenzen,
-    Servicezeiten zeiten, Bestaetigung bestaetigung, IConfiguration konfiguration) : PageModel {
+    Servicezeiten zeiten, Bestaetigung bestaetigung, IConfiguration konfiguration, Aenderungen aenderungen) : PageModel {
     public Anrufeinstellungen Anruf => anruf;
     public Maileinstellungen Mail => mail;
     public Loeschfristen Fristen { get; private set; } = fristen;
@@ -63,6 +63,7 @@ public sealed class EinstellungenModel(
     /// </summary>
     private IActionResult Speichern(string? code, string stelle, Func<string?> speichern) {
         if ((Fehler = bestaetigung.Fehler(HttpContext, code)) is null && (Fehler = speichern()) is null) {
+            aenderungen.Von(User, "Einstellungen geändert", stelle switch { "anruf" => "Anruf", "mail" => "E-Mail", "fristen" => "Löschfristen", "grenzen" => "Grenzwerte", _ => "Adresse der Webübersicht" });
             return RedirectToPage(null, null, new { gespeichert = stelle }, stelle);
         }
         return Page();
