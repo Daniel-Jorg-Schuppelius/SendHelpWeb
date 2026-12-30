@@ -56,7 +56,9 @@ Set-ItemProperty $pool processModel.loadUserProfile $true            # Für den 
 # Nur der Pool und Administratoren: In der Datenbank stehen die Geheimnisse der Betreuer.
 $konto = "IIS AppPool\$Name"
 icacls $Daten /inheritance:r /grant:r "${konto}:(OI)(CI)M" 'BUILTIN\Administrators:(OI)(CI)F' 'NT AUTHORITY\SYSTEM:(OI)(CI)F' | Out-Null
-icacls $Programm /grant "${konto}:(OI)(CI)RX" | Out-Null
+# Auch das Programm ohne geerbte Rechte: Unter C:\ dürften sonst alle angemeldeten Benutzer Dateien ersetzen, die später
+# als SYSTEM laufen (Sicherung) oder als Administrator (Verwaltungsbefehle). Der Pool liest und führt aus, mehr nicht.
+icacls $Programm /inheritance:r /grant:r "${konto}:(OI)(CI)RX" 'BUILTIN\Administrators:(OI)(CI)F' 'NT AUTHORITY\SYSTEM:(OI)(CI)F' | Out-Null
 
 if (-not (Test-Path "IIS:\Sites\$Name")) {
     New-Website -Name $Name -PhysicalPath $Programm -ApplicationPool $Name -HostHeader $Rechnername -Port 80 | Out-Null

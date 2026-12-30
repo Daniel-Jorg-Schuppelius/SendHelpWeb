@@ -25,6 +25,10 @@
             <div class="karte formular">
                 @if (t.Erledigt) {
                     <p><span class="marke gut">Erledigt</span></p>
+                    <form method="post" asp-page="/Termine/Termin" asp-page-handler="Offen" asp-route-id="@t.Id" class="formular">
+                        <p class="leise">Aus Versehen abgehakt? Eine dabei eingetragene Zeit bleibt stehen und lässt sich bei den Zeiten löschen.</p>
+                        <button>Doch nicht erledigt</button>
+                    </form>
                 } else {
                     <form method="post" asp-page="/Termine/Termin" asp-page-handler="Erledigt" asp-route-id="@t.Id" class="formular">
                         <label class="kurz">Minuten <input name="minuten" type="number" min="1" max="@Zeiten.MinutenHoechstens" value="@Model.Minutenvorschlag"></label>

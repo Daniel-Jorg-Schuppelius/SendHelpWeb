@@ -12,6 +12,9 @@ public sealed class Mailversand(Maileinstellungen einstellungen) : IMailversand 
     public bool Eingerichtet => einstellungen.Eingerichtet;
 
     public async Task Senden(string betreff, string text, CancellationToken abbruch) {
+        if (einstellungen.Fehler() is { } falsch) {
+            throw new InvalidOperationException(falsch); // Auch für Werte aus der Datei: lieber keine Mail als das Kennwort im Klartext.
+        }
         using var smtp = new SmtpClient(einstellungen.Server, einstellungen.Port) { EnableSsl = einstellungen.Verschluesselt };
         if (einstellungen.Benutzer.Length > 0) {
             smtp.Credentials = new System.Net.NetworkCredential(einstellungen.Benutzer, einstellungen.Kennwort);

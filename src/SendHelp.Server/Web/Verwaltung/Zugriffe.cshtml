@@ -52,7 +52,7 @@
             </table>
         </form>
     }
-    <p class="leise">„Webseite“ heißt: Von dieser Adresse hat sich jemand mit Kennwort und Einmalcode angemeldet oder war es schon. „GetHelp oder SendHelp“ heißt: Ein Programm hat sich mit gültigem Schlüssel oder Kundencode gemeldet. Alle anderen haben nur die Anmeldeseite oder gar nichts bekommen. „Fehlversuche“ sind Anmeldungen mit falschem Kennwort oder Code.</p>
+    <p class="leise">„Webseite“ heißt: Von dieser Adresse hat sich jemand mit Kennwort und Einmalcode angemeldet oder war es schon. „GetHelp oder SendHelp“ heißt: Ein Programm hat sich mit gültigem Schlüssel oder Kundencode gemeldet. Alle anderen haben nur die Anmeldeseite oder gar nichts bekommen. „Fehlversuche“ sind Anmeldungen mit falschem Kennwort oder Code. Bei jeder Adresse steht unter „Ansehen“ je Anfrage, welcher Betreuer angemeldet war: So lässt sich nachlesen, wer etwas geändert oder gelöscht hat.</p>
     <p class="leise">Jeder Eintrag verschwindet nach spätestens @Model.Frist Tagen. In den Sicherungen steht das Protokoll nicht.</p>
 } else {
     <p class="weg"><a href="@zurueck">Zugriffe</a></p>
@@ -65,10 +65,10 @@
         <p>@(Model.Tag is { } am ? $"Am {Ansicht.Datum(am)}" : "An allen vorhandenen Tagen"): @(b.Anfragen == 1 ? "eine Anfrage" : $"{b.Anfragen} Anfragen"), davon @b.Abgewiesen abgewiesen und @b.Fehlanmeldungen falsche Anmeldungen. Zuerst @Um(b.Zuerst), zuletzt @Um(b.Zuletzt).</p>
         <div class="karte rollbar">
             <table class="daten">
-                <thead><tr><th scope="col">Zeit</th><th scope="col">Anfrage</th><th scope="col">Ergebnis</th></tr></thead>
+                <thead><tr><th scope="col">Zeit</th><th scope="col">Anfrage</th><th scope="col">Wer</th><th scope="col">Ergebnis</th></tr></thead>
                 <tbody>
                     @foreach (var z in Model.Zeilen) {
-                        <tr><td class="fest ziffern">@z.Um.ToString("dd.MM. HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)</td><td class="anfrage">@z.Methode @z.Pfad</td><td class="@(z.Fehlanmeldung ? "warnung" : null)">@ZugriffeModel.Ergebnis(z)</td></tr>
+                        <tr><td class="fest ziffern">@z.Um.ToString("dd.MM. HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)</td><td class="anfrage">@z.Methode @z.Pfad</td><td>@(z.Wer ?? "–")</td><td class="@(z.Fehlanmeldung ? "warnung" : null)">@ZugriffeModel.Ergebnis(z)</td></tr>
                     }
                 </tbody>
             </table>

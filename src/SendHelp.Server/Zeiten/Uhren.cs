@@ -14,7 +14,7 @@ public sealed record Uhrstand(Guid MeldungId, string Kunde, TimeSpan Dauer, bool
 /// Die mitlaufende Uhr je Meldung und Betreuer. Bei jedem Betreuer läuft höchstens eine, denn gearbeitet wird immer nur an
 /// einer Sache. Sie steht in der Datenbank und überlebt deshalb Neustart, Abmelden und den Wechsel des Computers.
 /// </summary>
-public sealed class Uhren(Datenbank datenbank, Zeiten zeiten, Servicezeiten service, TimeProvider uhr) {
+public sealed class Uhren(Datenbank datenbank, Servicezeiten service, TimeProvider uhr) {
     private const string Spalten = """
         SELECT u.meldung_id, k.name AS kunde, u.seit, u.summe, u.betreuer_id FROM uhren u JOIN meldungen m ON m.id = u.meldung_id
         JOIN arbeitsplaetze a ON a.id = m.arbeitsplatz_id JOIN kunden k ON k.id = a.kunde_id
@@ -78,12 +78,16 @@ public sealed class Uhren(Datenbank datenbank, Zeiten zeiten, Servicezeiten serv
     /// Uhren aller Betreuer an dieser Meldung, jede zählt für ihren eigenen.
     /// </summary>
     public void Abrechnen(Guid id, long kunde) {
-        foreach (var stand in ZurMeldung(id)) {
+        using var db = datenbank.Oeffnen();
+        // Eintragen und Löschen zusammen: Bräche es dazwischen ab, liefe die Uhr weiter und ihre Zeit zählte später noch einmal.
+        using var tx = db.BeginTransaction();
+        foreach (var stand in db.Zeilen(Spalten + " WHERE u.meldung_id = $id ORDER BY u.betreuer_id", Lesen, ("$id", id.ToString()))) {
             if (stand.Minuten > 0) {
-                zeiten.Eintragen(kunde, id, DateOnly.FromDateTime(service.Ortszeit(uhr.GetUtcNow().UtcDateTime)), stand.Minuten, null, Beginn(stand), stand.BetreuerId);
+                Zeiten.Eintragen(db, kunde, id, DateOnly.FromDateTime(service.Ortszeit(uhr.GetUtcNow().UtcDateTime)), stand.Minuten, null, Beginn(stand), stand.BetreuerId);
             }
-            Verwerfen(id, stand.BetreuerId);
         }
+        db.Ausfuehren("DELETE FROM uhren WHERE meldung_id = $id", ("$id", id.ToString()));
+        tx.Commit();
     }
 
     private void Anhalten(SqliteConnection db, string welche, Guid id, long betreuer) =>

@@ -28,13 +28,22 @@ public sealed class MeldungAendernModel(Meldungen meldungen, Kunden kunden, Best
         return Page();
     }
 
-    public IActionResult OnPost(Guid id, Dringlichkeit? dringlichkeit, string? wo) {
+    public IActionResult OnPost(Guid id, Dringlichkeit? dringlichkeit, string? wo, string? text) {
         if (OnGet(id) is NotFoundResult nichts) {
             return nichts;
         }
         if (dringlichkeit is not { } neu || !Enum.IsDefined(neu)) {
             Fehler = "Bitte wählen, wie eilig es ist.";
             return Page();
+        }
+        // Der Browser zählt einen Zeilenumbruch einfach, geschickt werden zwei Zeichen.
+        text = text?.ReplaceLineEndings("\n").Trim();
+        if (Eigene && text is not null && text != Einzelheiten.Meldung.Text) {
+            if (text.Length is 0 or > Grenzen.Text) {
+                Fehler = text.Length == 0 ? "Bitte einen Text angeben." : "Der Text ist zu lang.";
+                return Page();
+            }
+            meldungen.TextSetzen(id, text);
         }
         if (Eigene && wo != Wo) {
             if (NeuModel.WoLesen(wo) is not { } ziel || !meldungen.Umhaengen(id, ziel.Kunde, ziel.Platz)) {

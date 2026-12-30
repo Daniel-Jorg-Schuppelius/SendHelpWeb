@@ -111,6 +111,14 @@ public sealed class TerminModel(
         return saetze.Count == 0 ? null : string.Join(' ', saetze);
     }
 
+    public IActionResult OnPostOffen(long id) {
+        if (!Bestehenden(id)) {
+            return NotFound();
+        }
+        termine.WiederOffen(id);
+        return RedirectToPage(new { id });
+    }
+
     public IActionResult OnPostErledigt(long id, string? minuten) {
         if (!Bestehenden(id)) {
             return NotFound();
@@ -121,15 +129,13 @@ public sealed class TerminModel(
             return Page();
         }
         var t = Termin!;
-        if (!t.Erledigt) { // Ein doppelter Klick trägt die Zeit nicht zweimal ein.
-            termine.ErledigtSetzen(id);
-            if (dauer is { } d) {
-                var tag = ansicht.Tag(t.Beginn);
-                // Vorzeitig Abgehaktes fand nicht zur geplanten Zeit statt.
-                var frueher = t.Beginn > ansicht.Jetzt.UtcDateTime;
-                zeiten.Eintragen(t.KundeId, t.MeldungId, tag > ansicht.Heute ? ansicht.Heute : tag, d, t.Titel, frueher ? null : ansicht.Uhrzeit(t.Beginn), User.Betreuer());
-            }
-        }
+        var wer = User.Betreuer();
+        termine.Erledigen(id, dauer is not { } d ? null : db => {
+            var tag = ansicht.Tag(t.Beginn);
+            // Vorzeitig Abgehaktes fand nicht zur geplanten Zeit statt.
+            var frueher = t.Beginn > ansicht.Jetzt.UtcDateTime;
+            Zeiten.Eintragen(db, t.KundeId, t.MeldungId, tag > ansicht.Heute ? ansicht.Heute : tag, d, t.Titel, frueher ? null : ansicht.Uhrzeit(t.Beginn), wer);
+        });
         return t.MeldungId is { } m ? RedirectToPage("/Meldungen/Meldung", new { id = m }) : Woche(t.Beginn);
     }
 

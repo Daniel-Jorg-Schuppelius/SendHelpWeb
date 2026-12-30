@@ -24,6 +24,7 @@
                 <p class="leise">Wird die Meldung damit zur dringendsten, ruft der Dienst wie bei einer neuen an.</p>
             }
             @if (Model.Eigene) {
+                <label>Text <textarea name="text" rows="5" maxlength="@Grenzen.Text" required>@m.Text</textarea></label>
                 <label>Kunde und Computer
                     <select name="wo" required>
                         @foreach (var (k, computer) in Model.Kunden) {

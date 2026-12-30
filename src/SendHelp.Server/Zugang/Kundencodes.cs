@@ -10,7 +10,8 @@ public sealed record CodeZeile(long Id, string Anfang, DateTime GueltigBis, int 
 public sealed class Kundencodes(Datenbank datenbank, TimeProvider uhr) {
     /// <summary>So lange gilt ein Kundencode, zur Auswahl beim Erzeugen. Der Name steht in Formular und Befehl.</summary>
     public static readonly IReadOnlyList<(string Name, string Text, TimeSpan Dauer)> Dauern = [
-        ("1h", "1 Stunde", TimeSpan.FromHours(1)), ("1d", "1 Tag", TimeSpan.FromDays(1)), ("1w", "1 Woche", TimeSpan.FromDays(7))];
+        ("1h", "1 Stunde", TimeSpan.FromHours(1)), ("1d", "1 Tag", TimeSpan.FromDays(1)), ("1w", "1 Woche", TimeSpan.FromDays(7)),
+        ("4w", "4 Wochen", TimeSpan.FromDays(28))]; // Für die Einrichtung vieler PCs über mehrere Wochen. Der Code lässt sich jederzeit beenden.
 
     public const string Standard = "1d";
 
@@ -20,7 +21,7 @@ public sealed class Kundencodes(Datenbank datenbank, TimeProvider uhr) {
     public static string Dauertext(string dauer) => Codedauer(dauer).Text;
 
     private static (string Name, string Text, TimeSpan Dauer) Codedauer(string dauer) =>
-        Dauern.FirstOrDefault(d => d.Name == dauer) is { Name: not null } d ? d : throw ApiFehler.Ungueltig("Ein Code gilt 1h, 1d oder 1w.");
+        Dauern.FirstOrDefault(d => d.Name == dauer) is { Name: not null } d ? d : throw ApiFehler.Ungueltig("Ein Code gilt 1h, 1d, 1w oder 4w.");
 
     /// <returns>Der erste Kundencode.</returns>
     public string KundeAnlegen(string name, string dauer = Standard) {

@@ -88,6 +88,16 @@ public sealed partial class Kunden(Datenbank datenbank) {
 
     /// <returns>Was nicht stimmt, oder null, wenn gespeichert ist.</returns>
     public string? StammdatenSpeichern(long id, Stammdaten s) {
+        using var db = datenbank.Oeffnen();
+        using var tx = db.BeginTransaction();
+        var fehler = StammdatenSpeichern(db, id, s);
+        if (fehler is null) {
+            tx.Commit();
+        }
+        return fehler;
+    }
+
+    private static string? StammdatenSpeichern(SqliteConnection db, long id, Stammdaten s) {
         if (Leer(s.Name) is not { Length: <= Grenzen.Name } name) {
             return "Bitte einen Namen angeben.";
         }
@@ -98,16 +108,17 @@ public sealed partial class Kunden(Datenbank datenbank) {
         if (Leer(s.Mail) is { } adresse && !Mailadresse.Gueltig(adresse)) {
             return "Die E-Mail-Adresse stimmt nicht.";
         }
-        using var db = datenbank.Oeffnen();
-        using var tx = db.BeginTransaction();
         if (db.Wert<long>("SELECT COUNT(*) FROM kunden WHERE name = $name AND id <> $id", ("$name", name), ("$id", id)) > 0) {
             return $"Den Kunden „{name}“ gibt es schon.";
         }
+        var umbenannt = db.Wert<long>("SELECT COUNT(*) FROM kunden WHERE id = $id AND name <> $name", ("$id", id), ("$name", name)) > 0;
         db.Ausfuehren("""
             UPDATE kunden SET name = $name, ansprechpartner = $wer, telefon = $telefon, mail = $mail, anschrift = $anschrift, notiz = $notiz WHERE id = $id
             """, ("$id", id), ("$name", name), ("$wer", Leer(s.Ansprechpartner)), ("$telefon", Leer(s.Telefon)), ("$mail", Leer(s.Mail)),
             ("$anschrift", Leer(s.Anschrift)), ("$notiz", Leer(s.Notiz)));
-        tx.Commit();
+        if (umbenannt) {
+            Nachziehen(db, id);
+        }
         return null;
     }
 
@@ -117,8 +128,18 @@ public sealed partial class Kunden(Datenbank datenbank) {
     /// </summary>
     /// <param name="personen">Weitere Ansprechpartner; die Liste ersetzt die bisherigen. Null lässt sie, wie sie sind.</param>
     public void VonAussenSpeichern(long id, Stammdaten s, string? fremdId, string? projekt, IReadOnlyList<Kontaktperson>? personen = null) {
+        using var db = datenbank.Oeffnen();
+        // Alles oder nichts: Scheitert ein Schritt, stünden sonst etwa neue Stammdaten neben den alten Ansprechpartnern.
+        using var tx = db.BeginTransaction();
+        VonAussenSpeichern(db, id, s, fremdId, projekt, personen);
+        tx.Commit();
+    }
+
+    private static void VonAussenSpeichern(SqliteConnection db, long id, Stammdaten s, string? fremdId, string? projekt, IReadOnlyList<Kontaktperson>? personen) {
         (fremdId, projekt) = (Leer(fremdId), Leer(projekt));
-        if (Lesen(id) is not { } bisher) {
+        var bisher = db.Zeilen("SELECT notiz, fremd_id, projekt FROM kunden WHERE id = $id",
+            z => (Notiz: z.TextOderNull("notiz"), Fremd: z.TextOderNull("fremd_id"), Projekt: z.TextOderNull("projekt")), ("$id", id));
+        if (bisher.Count == 0) {
             throw new ApiFehler(StatusCodes.Status404NotFound, "Diesen Kunden gibt es nicht.");
         }
         // Vor dem ersten Schreiben geprüft, damit nicht die Stammdaten stehen und die Ansprechpartner fehlen.
@@ -128,19 +149,18 @@ public sealed partial class Kunden(Datenbank datenbank) {
         if (fremdId?.Length > Anbindungsendpunkte.FremdIdZeichen || projekt?.Length > KundenGrenzen.Projekt) {
             throw ApiFehler.Ungueltig("Ein Eintrag ist zu lang.");
         }
-        using (var db = datenbank.Oeffnen()) {
-            if (fremdId is not null && db.Wert<long>("SELECT COUNT(*) FROM kunden WHERE fremd_id = $fremd AND id <> $id", ("$fremd", fremdId), ("$id", id)) > 0) {
-                throw ApiFehler.Konflikt("Diese fremdId gehört schon zu einem anderen Kunden.");
-            }
+        if (fremdId is not null && db.Wert<long>("SELECT COUNT(*) FROM kunden WHERE fremd_id = $fremd AND id <> $id", ("$fremd", fremdId), ("$id", id)) > 0) {
+            throw ApiFehler.Konflikt("Diese fremdId gehört schon zu einem anderen Kunden.");
         }
-        if (StammdatenSpeichern(id, s with { Notiz = bisher.Notiz }) is { } fehler) {
+        if (StammdatenSpeichern(db, id, s with { Notiz = bisher[0].Notiz }) is { } fehler) {
             throw fehler.Contains("gibt es schon", StringComparison.Ordinal) ? ApiFehler.Konflikt(fehler) : ApiFehler.Ungueltig(fehler);
         }
-        using (var db = datenbank.Oeffnen()) {
-            db.Ausfuehren("UPDATE kunden SET fremd_id = $fremd, projekt = $projekt WHERE id = $id", ("$id", id), ("$fremd", fremdId), ("$projekt", projekt));
+        db.Ausfuehren("UPDATE kunden SET fremd_id = $fremd, projekt = $projekt WHERE id = $id", ("$id", id), ("$fremd", fremdId), ("$projekt", projekt));
+        if (bisher[0].Fremd != fremdId || bisher[0].Projekt != projekt) {
+            Nachziehen(db, id);
         }
         if (personen is not null) {
-            PersonenErsetzen(id, personen);
+            PersonenErsetzen(db, id, personen);
         }
     }
 
@@ -156,9 +176,7 @@ public sealed partial class Kunden(Datenbank datenbank) {
     /// Setzt die Ansprechpartner, wie das führende Programm sie nennt. Die Aufgabe pflegt man hier: Nennt die Eingabe
     /// keine, bleibt die bisherige des Ansprechpartners mit demselben Namen.
     /// </summary>
-    private void PersonenErsetzen(long kunde, IReadOnlyList<Kontaktperson> personen) {
-        using var db = datenbank.Oeffnen();
-        using var tx = db.BeginTransaction();
+    private static void PersonenErsetzen(SqliteConnection db, long kunde, IReadOnlyList<Kontaktperson> personen) {
         var aufgaben = db.Zeilen("SELECT name, aufgabe FROM ansprechpartner WHERE kunde_id = $kunde AND aufgabe IS NOT NULL",
                 z => (Name: z.GetString(0), Aufgabe: z.GetString(1)), ("$kunde", kunde))
             .GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Aufgabe, StringComparer.OrdinalIgnoreCase);
@@ -168,7 +186,6 @@ public sealed partial class Kunden(Datenbank datenbank) {
             db.Ausfuehren("INSERT INTO ansprechpartner (kunde_id, name, aufgabe, telefon, mail) VALUES ($kunde, $name, $aufgabe, $telefon, $mail)",
                 ("$kunde", kunde), ("$name", name), ("$aufgabe", Leer(p.Aufgabe) ?? aufgaben.GetValueOrDefault(name)), ("$telefon", Leer(p.Telefon)), ("$mail", Leer(p.Mail)));
         }
-        tx.Commit();
     }
 
     /// <summary>Die Ansprechpartner aller Kunden in einer Abfrage, für die Liste der Anbindung.</summary>
@@ -185,24 +202,23 @@ public sealed partial class Kunden(Datenbank datenbank) {
         if (Leer(s.Name) is not { Length: <= Grenzen.Name } name) {
             throw ApiFehler.Ungueltig("Bitte einen Namen angeben.");
         }
-        long id;
-        using (var db = datenbank.Oeffnen()) {
-            using var tx = db.BeginTransaction();
+        using var db = datenbank.Oeffnen();
+        // Eine Transaktion: Scheitert das Speichern, bleibt kein halb angelegter Kunde stehen.
+        using var tx = db.BeginTransaction();
+        // Derselbe Kunde noch einmal: Das andere Programm hat die erste Antwort nicht bekommen und wiederholt. Kein zweiter
+        // Kunde, kein Fehler. Unter anderem Namen ist es dagegen ein Versehen und bleibt ein Konflikt.
+        var id = Leer(fremdId) is { } fremd
+            ? db.Zeilen("SELECT id FROM kunden WHERE fremd_id = $fremd AND name = $name", z => (long?)z.GetInt64(0), ("$fremd", fremd), ("$name", name)).FirstOrDefault() : null;
+        if (id is null) {
             if (db.Wert<long>("SELECT COUNT(*) FROM kunden WHERE name = $name", ("$name", name)) > 0) {
                 throw ApiFehler.Konflikt($"Den Kunden \"{name}\" gibt es schon.");
             }
             // Die beiden alten Spalten für den Code enthalten nur noch Zufall, siehe Datenbank.cs.
             id = db.Wert<long>("INSERT INTO kunden (name, code_hash, code_gueltig_bis) VALUES ($name, lower(hex(randomblob(32))), 0) RETURNING id", ("$name", name));
-            tx.Commit();
         }
-        try {
-            VonAussenSpeichern(id, s, fremdId, projekt, personen);
-        } catch (ApiFehler) {
-            using var db = datenbank.Oeffnen();
-            db.Ausfuehren("DELETE FROM kunden WHERE id = $id", ("$id", id)); // Halb angelegt soll er nicht stehen bleiben.
-            throw;
-        }
-        return id;
+        VonAussenSpeichern(db, id.Value, s, fremdId, projekt, personen);
+        tx.Commit();
+        return id.Value;
     }
 
     /// <param name="ansage">Etwa eine Kundennummer statt des Namens, für Anruf und E-Mail. Null nimmt wieder den Namen.</param>
@@ -229,12 +245,31 @@ public sealed partial class Kunden(Datenbank datenbank) {
     /// </summary>
     public bool FremdLoesen(long id) {
         using var db = datenbank.Oeffnen();
-        return db.Ausfuehren("UPDATE kunden SET fremd_id = NULL WHERE id = $id AND fremd_id IS NOT NULL", ("$id", id)) == 1;
+        using var tx = db.BeginTransaction();
+        var geloest = db.Ausfuehren("UPDATE kunden SET fremd_id = NULL WHERE id = $id AND fremd_id IS NOT NULL", ("$id", id)) == 1;
+        if (geloest) {
+            Nachziehen(db, id);
+        }
+        tx.Commit();
+        return geloest;
     }
 
     public void ProjektSetzen(long id, string? projekt) {
         using var db = datenbank.Oeffnen();
-        db.Ausfuehren("UPDATE kunden SET projekt = $projekt WHERE id = $id", ("$id", id), ("$projekt", Leer(projekt)));
+        using var tx = db.BeginTransaction();
+        if (db.Ausfuehren("UPDATE kunden SET projekt = $projekt WHERE id = $id AND projekt IS NOT $projekt", ("$id", id), ("$projekt", Leer(projekt))) == 1) {
+            Nachziehen(db, id);
+        }
+        tx.Commit();
+    }
+
+    /// <summary>
+    /// Zeiten und Termine tragen Name, Projekt und Verknüpfung ihres Kunden mit. Ändert sich davon etwas, bekommen sie
+    /// einen neuen Stand, sonst holte ein angebundenes Programm die Änderung nie ab.
+    /// </summary>
+    private static void Nachziehen(SqliteConnection db, long kunde) {
+        Zeiten.Anstossen(db, "kunde_id = $kunde", ("$kunde", kunde));
+        Termine.Anstossen(db, "kunde_id = $kunde", ("$kunde", kunde));
     }
 
     public List<Kontaktperson> Personen(long kunde) {

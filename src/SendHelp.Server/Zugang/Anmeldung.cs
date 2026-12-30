@@ -110,7 +110,13 @@ public sealed class Anmeldung(Datenbank datenbank, TimeProvider uhr) {
         if (db.Wert<long>("SELECT COUNT(*) FROM betreuer WHERE name = $name AND id <> $id", ("$name", name), ("$id", id)) > 0) {
             return $"Den Betreuer „{name}“ gibt es schon.";
         }
-        var geaendert = db.Ausfuehren("UPDATE betreuer SET name = $name, mail = $mail WHERE id = $id", ("$id", id), ("$name", name), ("$mail", mail.Length > 0 ? mail : null));
+        var geaendert = db.Ausfuehren("UPDATE betreuer SET name = $name, mail = $mail WHERE id = $id AND (name <> $name OR mail IS NOT $mail)",
+            ("$id", id), ("$name", name), ("$mail", mail.Length > 0 ? mail : null));
+        if (geaendert == 1) {
+            Nachziehen(db, id);
+        } else {
+            geaendert = (int)db.Wert<long>("SELECT COUNT(*) FROM betreuer WHERE id = $id", ("$id", id));
+        }
         tx.Commit();
         return geaendert == 1 ? null : "Diesen Betreuer gibt es nicht mehr.";
     }
@@ -122,16 +128,41 @@ public sealed class Anmeldung(Datenbank datenbank, TimeProvider uhr) {
     /// <returns>Falsch, wenn es ihn nicht gibt oder er der letzte ist: Ohne Betreuer käme niemand mehr in die Webübersicht.</returns>
     public bool Loeschen(long id) {
         using var db = datenbank.Oeffnen();
-        return db.Ausfuehren("DELETE FROM betreuer WHERE id = $id AND (SELECT COUNT(*) FROM betreuer) > 1", ("$id", id)) == 1;
+        using var tx = db.BeginTransaction();
+        if (db.Wert<long>("SELECT COUNT(*) FROM betreuer WHERE id = $id AND (SELECT COUNT(*) FROM betreuer) > 1", ("$id", id)) == 0) {
+            return false;
+        }
+        Zeiten.Anstossen(db, "betreuer_id = $wer", ("$wer", id)); // Termine bekommen ihren Stand vom Auslöser, wenn der Betreuer herausfällt.
+        db.Ausfuehren("DELETE FROM betreuer WHERE id = $id", ("$id", id));
+        tx.Commit();
+        return true;
+    }
+
+    /// <summary>Zeiten und Termine tragen Name und Adresse ihres Betreuers mit, siehe <see cref="Kunden"/>.</summary>
+    private static void Nachziehen(Microsoft.Data.Sqlite.SqliteConnection db, long betreuer) {
+        Zeiten.Anstossen(db, "betreuer_id = $wer", ("$wer", betreuer));
+        Termine.Anstossen(db, "betreuer_id = $wer", ("$wer", betreuer));
     }
 
     /// <param name="mail">Null oder leer nimmt die Adresse wieder heraus.</param>
     public bool MailSetzen(long id, string? mail) {
         using var db = datenbank.Oeffnen();
-        return db.Ausfuehren("UPDATE betreuer SET mail = $mail WHERE id = $id", ("$id", id), ("$mail", string.IsNullOrWhiteSpace(mail) ? null : mail.Trim())) == 1;
+        using var tx = db.BeginTransaction();
+        var gesetzt = db.Ausfuehren("UPDATE betreuer SET mail = $mail WHERE id = $id", ("$id", id), ("$mail", string.IsNullOrWhiteSpace(mail) ? null : mail.Trim())) == 1;
+        if (gesetzt) {
+            Nachziehen(db, id);
+        }
+        tx.Commit();
+        return gesetzt;
     }
 
     private static Betreuerkonto KontoLesen(Microsoft.Data.Sqlite.SqliteDataReader z) => new(z.GetInt64(0), z.GetString(1), z.TextOderNull("mail"));
+
+    /// <summary>Meldet den Betreuer überall ab.</summary>
+    public void SitzungenBeenden(string name) {
+        using var db = datenbank.Oeffnen();
+        db.Ausfuehren("DELETE FROM sitzungen WHERE betreuer_id = (SELECT id FROM betreuer WHERE name = $name)", ("$name", name));
+    }
 
     public void Abmelden(string sitzung) {
         using var db = datenbank.Oeffnen();

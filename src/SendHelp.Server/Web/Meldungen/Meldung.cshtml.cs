@@ -65,6 +65,10 @@ public sealed class MeldungModel(Meldungen meldungen, Zeiten zeiten, Uhren uhren
         return Zeigen(id, x => x with { Fehler = fehler, Rueckfrage = text ?? "" });
     }
 
+    /// <summary>Nimmt eine erledigte Meldung wieder auf, etwa nach einem Fehlklick.</summary>
+    public IActionResult OnPostWiederOeffnen(Guid id) =>
+        meldungen.WiederAufnehmen(id, User.Betreuer()) || meldungen.Einzelheiten(id) is not null ? RedirectToPage("/Meldungen/Meldung", new { id }) : NotFound();
+
     public IActionResult OnPostUhr(Guid id, bool starten) {
         if (starten) {
             uhren.Starten(id, User.Betreuer());

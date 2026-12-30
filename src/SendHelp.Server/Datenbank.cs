@@ -8,6 +8,9 @@ namespace SendHelp.Server;
 /// Einträge bleiben unverändert.
 /// </summary>
 public sealed class Datenbank {
+    /// <summary>Die Fassung des Aufbaus, die dieser Dienst erwartet.</summary>
+    internal static int Fassung => Schritte.Length;
+
     private static readonly string[] Schritte = [
         """
         CREATE TABLE kunden (

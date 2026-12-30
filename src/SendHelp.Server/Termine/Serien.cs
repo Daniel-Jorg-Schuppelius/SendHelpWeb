@@ -45,7 +45,8 @@ public sealed record Serie(
             do {
                 tag = tag.AddDays(1);
             } while (tag < naechster && !zeiten.IstServicetag(tag));
-            if (tag >= naechster) {
+            // Auch nicht über das Ende der Reihe hinaus: Der letzte Termin fiele sonst auf einen Tag nach dem genannten Ende.
+            if (tag >= naechster || tag > Bis) {
                 return null;
             }
         }

@@ -423,7 +423,8 @@ public sealed class LoeschTests : IDisposable {
         }
         if (!zurueck.EndsWith("= 17", StringComparison.Ordinal)) {
             var abruf = _dienst.Services.GetRequiredService<Zeiten>().Seit(0); // Jede alte Zeit hat einen eigenen Stand, der Zähler steht dahinter.
-            Assert.Equal((erwartet, erwartet, erwartet), (abruf.Zeiten.Count, abruf.Zeiten.Select(z => z.Stand).Distinct().Count(), (int)abruf.Stand));
+            // Der neue Name des Kunden oben hat jeder Zeit noch einmal einen Stand gegeben, deshalb das Doppelte.
+            Assert.Equal((erwartet, erwartet, erwartet * 2), (abruf.Zeiten.Count, abruf.Zeiten.Select(z => z.Stand).Distinct().Count(), (int)abruf.Stand));
         }
         var termin = Assert.Single(_dienst.Services.GetRequiredService<Termine>().Seit(0, null).Termine); // Der eben angelegte hat Kennung und Stand.
         Assert.True(termin is { Kennung.Length: 16, Stand: > 0, Geloescht: false });

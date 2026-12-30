@@ -211,7 +211,7 @@ public sealed class AnbindungTests : Webtest {
         Assert.All(reihe.Termine, t => Assert.True(t is { Wiederkehrend: true, BetreuerId: 1, Titel: "Server", Kennung.Length: 16 }));
         Assert.Equal(erster.Kennung, reihe.Termine.Single(t => t.Beginn == um).Kennung); // Der erste bleibt derselbe.
 
-        termine.ErledigtSetzen(einzeln);
+        termine.Erledigen(einzeln);
         var abgehakt = Assert.Single((await Termine(plugin, reihe.Stand)).Termine);
         Assert.True(abgehakt.Erledigt && abgehakt.Kennung == erster.Kennung);
 
